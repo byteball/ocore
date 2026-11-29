@@ -2197,11 +2197,11 @@ function validatePaymentInputsAndOutputs(conn, payload, objAsset, message_index,
 		if (objAsset && objAsset.is_private){
 			if (("output_hash" in output) !== !!objAsset.fixed_denominations)
 				return callback("output_hash must be present with fixed denominations only");
-			if ("output_hash" in output && !isStringOfLength(output.output_hash, constants.HASH_LENGTH))
+			if ("output_hash" in output && !isValidBase64(output.output_hash, constants.HASH_LENGTH))
 				return callback("invalid output hash");
 			if (!objAsset.fixed_denominations && !(("blinding" in output) && ("address" in output)))
 				return callback("no blinding or address");
-			if ("blinding" in output && !isStringOfLength(output.blinding, 16))
+			if ("blinding" in output && !(typeof output.blinding === "string" && /^[\x21-\x7E]{16}$/.test(output.blinding)))
 				return callback("bad blinding");
 			if (("blinding" in output) !== ("address" in output))
 				return callback("address and blinding must come together");

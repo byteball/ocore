@@ -47,7 +47,7 @@ function parseAndValidatePrivateProfile(objPrivateProfile, onDone){
 		for (var field in objPrivateProfile.src_profile){
 			var value = objPrivateProfile.src_profile[field];
 			// the value of each field is either array [plain_text_value, blinding] (if the field is disclosed) or a hash (if it is not disclosed)
-			if (ValidationUtils.isArrayOfLength(value, 2) && value.every(ValidationUtils.isNonemptyString)) {
+			if (ValidationUtils.isArrayOfLength(value, 2) && value.every(ValidationUtils.isNonemptyString) && /^[\x21-\x7E]+$/.test(value[1])) {
 				try {
 					hidden_profile[field] = objectHash.getBase64Hash(value, bJsonBased);
 				}
