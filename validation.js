@@ -1324,7 +1324,7 @@ function validateAuthor(conn, objAuthor, objUnit, objValidationState, callback){
 
 
 	function checkSerialAddressUse(){
-		var next = (objValidationState.last_ball_mci >= constants.pemCurvesFixMci || !objValidationState.hasBall && storage.getMinRetrievableMci() >= constants.pemCurvesFixMci) ? validateDefinition : checkNoPendingChangeOfDefinitionChash;
+		var next = (objValidationState.last_ball_mci >= constants.pemCurvesFixMci || storage.getMinRetrievableMci() >= constants.pemCurvesFixMci) ? validateDefinition : checkNoPendingChangeOfDefinitionChash;
 		findConflictingUnits(function(arrConflictingUnitProps){
 			if (arrConflictingUnitProps.length === 0){ // no conflicting units
 				// we can have 2 authors. If the 1st author gave bad sequence but the 2nd is good then don't overwrite
