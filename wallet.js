@@ -68,14 +68,17 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 	// serialize all messages from hub
 	mutex.lock(["from_hub"], function(unlock){
 		var oldcb = callbacks;
+		let done = false;
 		callbacks = {
-			ifOk: function(){oldcb.ifOk(); unlock();},
-			ifError: function(err){oldcb.ifError(err); unlock();}
+			ifOk: function(){oldcb.ifOk(); done = true; unlock();},
+			ifError: function(err){oldcb.ifError(err); done = true; unlock();}
 		};
 		try {
 			doHandle();
 		}
 		catch (e) {
+			if (done) // likely an exception from the next queued locked job
+				throw e;
 			callbacks.ifError("exception in handleMessageFromHub: " + e.toString());
 		}
 	});
