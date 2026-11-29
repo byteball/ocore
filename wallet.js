@@ -78,7 +78,10 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 		}
 		catch (e) {
 			if (done) // likely an exception from the next queued locked job
-				throw e;
+				return setImmediate(() => {
+					console.error("exception from another job queued for from_hub", e);
+					throw e;
+				});
 			callbacks.ifError("exception in handleMessageFromHub: " + e.toString());
 		}
 	});
