@@ -331,7 +331,7 @@ function validate(objJoint, callbacks, external_conn) {
 	var objValidationState = {
 		arrAdditionalQueries: [],
 		arrDoubleSpendInputs: [],
-		arrInputKeys: []
+		setInputKeys: new Set()
 	};
 	if (bGenesis) {
 		objValidationState.last_ball_mci = 0;
@@ -1596,9 +1596,9 @@ function validateMessage(conn, objMessage, message_index, objUnit, objValidation
 				address = objSpendProof.address;
 			}
 			
-			if (objValidationState.arrInputKeys.indexOf(objSpendProof.spend_proof) >= 0)
+			if (objValidationState.setInputKeys.has(objSpendProof.spend_proof))
 				return callback("spend proof "+objSpendProof.spend_proof+" already used");
-			objValidationState.arrInputKeys.push(objSpendProof.spend_proof);
+			objValidationState.setInputKeys.add(objSpendProof.spend_proof);
 			
 			//prev_spend_proof = objSpendProof.spend_proof;
 		}
@@ -2388,9 +2388,9 @@ function validatePaymentInputsAndOutputs(conn, payload, objAsset, message_index,
 					total_input += input.amount;
 					
 					var input_key = (payload.asset || "base") + "-" + denomination + "-" + address + "-" + input.serial_number;
-					if (objValidationState.arrInputKeys.indexOf(input_key) >= 0)
+					if (objValidationState.setInputKeys.has(input_key))
 						return callback("input "+input_key+" already used");
-					objValidationState.arrInputKeys.push(input_key);
+					objValidationState.setInputKeys.add(input_key);
 					doubleSpendWhere = "type='issue'";
 					doubleSpendVars = [];
 				//	if (objAsset && objAsset.fixed_denominations){
@@ -2434,9 +2434,9 @@ function validatePaymentInputsAndOutputs(conn, payload, objAsset, message_index,
 						return cb("no output_index in payment input");
 					
 					var input_key = (payload.asset || "base") + "-" + input.unit + "-" + input.message_index + "-" + input.output_index;
-					if (objValidationState.arrInputKeys.indexOf(input_key) >= 0)
+					if (objValidationState.setInputKeys.has(input_key))
 						return cb("input "+input_key+" already used");
-					objValidationState.arrInputKeys.push(input_key);
+					objValidationState.setInputKeys.add(input_key);
 					
 					doubleSpendWhere = "type=? AND src_unit=? AND src_message_index=? AND src_output_index=?";
 					doubleSpendVars = [type, input.unit, input.message_index, input.output_index];
@@ -2601,9 +2601,9 @@ function validatePaymentInputsAndOutputs(conn, payload, objAsset, message_index,
 					}
 
 					var input_key = type + "-" + address;
-					if (objValidationState.arrInputKeys.indexOf(input_key) >= 0)
+					if (objValidationState.setInputKeys.has(input_key))
 						return cb("input "+input_key+" already used");
-					objValidationState.arrInputKeys.push(input_key);
+					objValidationState.setInputKeys.add(input_key);
 					
 					doubleSpendWhere = "type=? AND from_main_chain_index=? AND address=? AND asset IS NULL";
 					doubleSpendVars = [type, input.from_main_chain_index, address];
@@ -2743,7 +2743,7 @@ function initPrivatePaymentValidationState(conn, unit, message_index, payload, o
 				last_ball_mci: row.last_ball_mci,
 				last_ball_timestamp: row.last_ball_timestamp,
 				arrDoubleSpendInputs: [],
-				arrInputKeys: [],
+				setInputKeys: new Set(),
 				bPrivate: true
 			};
 			var objPartialUnit = {unit: unit};
