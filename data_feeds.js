@@ -22,6 +22,7 @@ function dataFeedExists(arrAddresses, feed_name, relation, value, min_mci, max_m
 			return handleResult(false);
 	}
 	var start_time = Date.now();
+	arrAddresses = _.uniq(arrAddresses);
 	if (bAA) {
 		var bFound = false;
 		function relationSatisfied(v1, v2) {
@@ -214,6 +215,9 @@ function dataFeedByAddressExists(address, feed_name, relation, value, min_mci, m
 function readDataFeedValue(arrAddresses, feed_name, value, min_mci, max_mci, unstable_opts, ifseveral, timestamp, handleResult){
 	var bLimitedPrecision = (max_mci < constants.aa2UpgradeMci);
 	var start_time = Date.now();
+	// before the upgrade, with 'abort' a duplicate oracle made one feed count as several values in the stable search
+	if (ifseveral !== 'abort' || max_mci >= constants.pemCurvesFixMci)
+		arrAddresses = _.uniq(arrAddresses);
 	var objResult = { bAbortedBecauseOfSeveral: false, value: undefined, unit: undefined, mci: undefined };
 	if (feed_name.length > constants.MAX_DATA_FEED_NAME_LENGTH)
 		return handleResult(objResult);
