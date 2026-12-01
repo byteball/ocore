@@ -70,8 +70,8 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 		var oldcb = callbacks;
 		let done = false;
 		callbacks = {
-			ifOk: function(){oldcb.ifOk(); done = true; unlock();},
-			ifError: function(err){oldcb.ifError(err); done = true; unlock();}
+			ifOk: function(){oldcb.ifOk(); done = true; setImmediate(unlock);},
+			ifError: function(err){oldcb.ifError(err); done = true; setImmediate(unlock);}
 		};
 		try {
 			doHandle();
