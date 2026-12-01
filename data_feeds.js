@@ -11,6 +11,8 @@ var ValidationUtils = require("./validation_utils.js");
 
 
 function dataFeedExists(arrAddresses, feed_name, relation, value, min_mci, max_mci, bAA, handleResult){
+	if (min_mci > max_mci)
+		return handleResult(false);
 	const bLimitedPrecision = (max_mci < constants.aa2UpgradeMci);
 	if (feed_name.length > constants.MAX_DATA_FEED_NAME_LENGTH)
 		return handleResult(false);
