@@ -4982,6 +4982,19 @@ test('freezing an object', t => {
 	})
 });
 
+test('frozen and unfrozen equal objects compare equal', t => {
+	var trigger = { data: { q: { a: 6 } } };
+	var formula = `
+		$x = {a: 1, b: [2, 3]};
+		$y = {a: 1, b: [2, 3]};
+		freeze($x);
+		$x == $y AND !($x != $y)
+	`;
+	evalFormulaWithVars({ conn: null, formula, trigger, locals: {}, stateVars: {}, objValidationState, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU'}, (res) => {
+		t.deepEqual(res, true);
+	})
+});
+
 test('freezing a scalar', t => {
 	var trigger = { data: { q: { a: 6 } } };
 	var stateVars = { MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU: { s: { value: new Decimal(10) } } };

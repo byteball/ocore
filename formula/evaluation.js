@@ -451,10 +451,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					var val1 = vals[0];
 					var val2 = vals[1];
 					if (val1 instanceof wrappedObject && val2 instanceof wrappedObject) {
-						if (operator === '==')
-							return cb(util.isDeepStrictEqual(val1, val2));
-						if (operator === '!=')
-							return cb(!util.isDeepStrictEqual(val1, val2));
+						if (operator === '==' || operator === '!=') {
+							// the wrappers differ in .frozen, which is not part of the value
+							const bEqual = bPostPemCurvesFix ? util.isDeepStrictEqual(val1.obj, val2.obj) : util.isDeepStrictEqual(val1, val2);
+							return cb(operator === '==' ? bEqual : !bEqual);
+						}
 						return setFatalError("not allowed comparison for objects: " + operator, {
 							arr,
 							op: arr[1],
