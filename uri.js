@@ -248,45 +248,99 @@ function parseQueryString(str, delimiter){
 	return assocParams;
 }
 
+const FETCH_TOTAL_TIMEOUT = 30 * 1000; // whole request, defeats slow-drip servers
+const FETCH_IDLE_TIMEOUT = 10 * 1000; // no socket activity
+const FETCH_MAX_SIZE = 10e6;
+
+function getProxyAgent() {
+	try {
+		if (conf.socksHost && conf.socksPort) {
+			const { SocksProxyAgent } = require('socks-proxy-agent');
+			let socksUrl = 'socks5h://'; // DNS resolved by the proxy
+			if (conf.socksUsername && conf.socksPassword)
+				socksUrl += encodeURIComponent(conf.socksUsername) + ':' + encodeURIComponent(conf.socksPassword) + '@';
+			socksUrl += conf.socksHost + ':' + conf.socksPort;
+			return new SocksProxyAgent(socksUrl);
+		}
+		if (conf.httpsProxy) {
+			const { HttpsProxyAgent } = require('https-proxy-agent');
+			return new HttpsProxyAgent(conf.httpsProxy);
+		}
+	}
+	catch (e) {
+		console.log("failed to create proxy agent: " + e);
+		throw Error("proxy configured but unavailable");
+	}
+}
+
 function fetchUrl(url, cb) {
 	var https = require('https');
 	var bDone = false;
-	function returnError(err) {
-		console.log(err);
+	let req;
+	let total_timer;
+	const finish = (err, data) => {
 		if (bDone)
 			return;
 		bDone = true;
-		cb(err);
-	}
+		clearTimeout(total_timer);
+		if (req)
+			req.destroy();
+		if (err)
+			console.log(err);
+		err ? cb(err) : cb(null, data);
+	};
 	try {
-		https.get(url, function (resp) {
+		const parsed = new URL(url);
+		if (parsed.protocol !== 'https:')
+			return finish("only https urls are allowed: " + url);
+		if (parsed.username || parsed.password)
+			return finish("credentials in url are not allowed: " + url);
+		const options = { timeout: FETCH_IDLE_TIMEOUT, headers: { 'Accept-Encoding': 'identity' } };
+		const agent = getProxyAgent();
+		if (agent)
+			options.agent = agent;
+		total_timer = setTimeout(() => finish("timeout while trying to fetch " + url), FETCH_TOTAL_TIMEOUT);
+		req = https.get(parsed, options, resp => {
+			// redirects are not followed
 			if (resp.statusCode !== 200)
-				return returnError("non-200 response while trying to fetch " + url);
-			var data = '';
-
-			// A chunk of data has been recieved.
-			resp.on('data', function(chunk) {
-				data += chunk;
+				return finish("non-200 response while trying to fetch " + url + ": " + resp.statusCode);
+			if (resp.headers['content-encoding'] && resp.headers['content-encoding'] !== 'identity')
+				return finish("unexpected content-encoding while trying to fetch " + url);
+			const content_length = resp.headers['content-length'];
+			if (content_length !== undefined && !(/^\d+$/.test(content_length) && parseInt(content_length) <= FETCH_MAX_SIZE))
+				return finish("invalid or too large content-length while trying to fetch " + url);
+			const arrChunks = [];
+			let received = 0;
+			resp.on('data', chunk => {
+				received += chunk.length;
+				if (received > FETCH_MAX_SIZE)
+					return finish("response too large while trying to fetch " + url);
+				arrChunks.push(chunk);
 			});
-
-			// aborted before the whole response has been received
-			resp.on('aborted', function () {
-				returnError("connection aborted while trying to fetch " + url);
+			resp.on('aborted', () => finish("connection aborted while trying to fetch " + url));
+			resp.on('error', err => finish("response error while trying to fetch " + url + ": " + err.message));
+			resp.on('close', () => {
+				if (!resp.complete)
+					finish("connection closed prematurely while trying to fetch " + url);
 			});
-
-			// The whole response has been received
-			resp.on('end', function () {
-				if (bDone)
-					return;
-				bDone = true;
-				cb(null, data);
+			resp.on('end', () => {
+				if (content_length !== undefined && received !== parseInt(content_length))
+					return finish("content-length mismatch while trying to fetch " + url);
+				let data;
+				try {
+					data = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(arrChunks));
+				}
+				catch (e) {
+					return finish("response is not valid utf-8 while trying to fetch " + url);
+				}
+				finish(null, data);
 			});
-		}).on("error", function(err) {
-			returnError("non-200 response while trying to fetch " + url + ": " + err.message);
 		});
+		req.on('timeout', () => finish("idle timeout while trying to fetch " + url));
+		req.on('error', err => finish("error while trying to fetch " + url + ": " + err.message));
 	}
-	catch(err) {
-		returnError(err.message);
+	catch (err) {
+		finish(err.message);
 	}
 }
 
