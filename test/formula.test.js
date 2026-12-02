@@ -2739,6 +2739,20 @@ test('selector with search criteria', t => {
 	})
 });
 
+test('selector with search criteria comparing objects', t => {
+	var trigger = { address: "I2ADHGP4HL6J37NQAD73J7E5SKFIXJOT", data: { list: [{id: 1, o: {x: 1, y: [2, 3]}}, {id: 2, o: {x: 1, y: [2, 4]}}, {id: 3, o: 5}], target: {x: 1, y: [2, 4]} }  };
+	var stateVars = {};
+	evalFormulaWithVars({ conn: null, formula: `$x=trigger.data; $x.list[[.o = $x.target]].id`, trigger: trigger, locals: {  }, stateVars: stateVars,  objValidationState: objValidationState, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU'}, (res, complexity, count_ops) => {
+		t.deepEqual(res, 2);
+	});
+	evalFormulaWithVars({ conn: null, formula: `$x=trigger.data; $x.list[[.o != {x: 1, y: [2, 3]}, .id < 3]].id`, trigger: trigger, locals: {  }, stateVars: stateVars,  objValidationState: objValidationState, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU'}, (res, complexity, count_ops) => {
+		t.deepEqual(res, 2);
+	});
+	evalFormulaWithVars({ conn: null, formula: `$x=trigger.data; $x.list[[.o > $x.target]].id`, trigger: trigger, locals: {  }, stateVars: stateVars,  objValidationState: objValidationState, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU'}, (res, complexity, count_ops) => {
+		t.deepEqual(res, null);
+	});
+});
+
 test('selector with search criteria and 2 payments', t => {
 	var trigger = { address: "I2ADHGP4HL6J37NQAD73J7E5SKFIXJOT", data: { messages: [{app: 'payment', payload: {asset: 'sss', outputs: [{amount: '1000', address: 'ADDR'}]}}, {app: 'profile', payload: {name: 'John', age: 88}}, {app: 'payment', payload: {asset: 'asset2', outputs: [{amount: 5000, address: 'ADDR2'}]}},] }  };
 	var stateVars = {};

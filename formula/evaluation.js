@@ -3028,6 +3028,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						return cb3(fatal_error);
 					if (Decimal.isDecimal(search_value))
 						search_value = search_value.toNumber();
+					else if (bPostPemCurvesFix && search_value instanceof wrappedObject) {
+						if (comp !== '=' && comp !== '!=')
+							return setFatalError("ordering comparison not allowed for objects in search criteria: " + comp, { arr: [] }, undefined, cb3);
+						search_value = search_value.obj;
+					}
 					arrSearchCriteria.push({ fields, comp, search_value });
 					cb3();
 				});
@@ -3052,6 +3057,10 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							var f = string_utils.toNumber(val, bLimitedPrecision);
 							if (f !== null)
 								val = f;
+						}
+						if (bPostPemCurvesFix && typeof val === 'object' && typeof search_value === 'object') {
+							const bEqual = util.isDeepStrictEqual(val, search_value);
+							return (comp === '=' ? bEqual : !bEqual);
 						}
 						if (typeof val !== typeof search_value)
 							return (comp === '!=');
