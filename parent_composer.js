@@ -374,10 +374,22 @@ function pickParentUnitsAndLastBall(conn, arrWitnesses, timestamp, arrFromAddres
 		async function (prows) {
 			if (prows.some(row => constants.supported_versions.indexOf(row.version) == -1 || row.alt !== constants.alt))
 				throw Error('wrong network');
-			if (prows.length === 0)
-				return onDone(`no usable free units`);
-			if (prows.every(row => row.is_aa_response))
-				return onDone(`no usable non-AA free units`);
+			if (prows.every(row => row.is_aa_response)) { // also true for empty prows
+				// e.g. all non-AA free units are future-timestamped
+				console.log(`no usable non-AA free units, will try the latest MC unit`);
+				prows = await conn.query(
+					`SELECT units.unit, units.version, units.alt, units.witnessed_level, units.level, units.is_aa_response, units.latest_included_mc_index, lb_units.main_chain_index AS last_ball_mci
+					FROM units
+					LEFT JOIN archived_joints USING(unit)
+					LEFT JOIN units AS lb_units ON units.last_ball_unit=lb_units.unit
+					WHERE units.is_on_main_chain=1 AND +units.sequence='good' AND archived_joints.unit IS NULL AND units.timestamp<=?
+					ORDER BY units.main_chain_index DESC
+					LIMIT 1`,
+					[timestamp]
+				);
+				if (prows.length === 0)
+					return onDone(`no usable non-AA free units`);
+			}
 			const max_parent_last_ball_mci = Math.max.apply(null, prows.map(row => row.last_ball_mci));
 			if (max_parent_last_ball_mci < constants.v4UpgradeMci)
 				return pickParentUnitsAndLastBallBeforeOpVote(conn, arrWitnesses, timestamp, onDone);
