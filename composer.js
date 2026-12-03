@@ -296,7 +296,7 @@ function composeJoint(params){
 			if (conf.bLight)
 				return cb();
 			const unstableUnits = Object.values(storage.assocUnstableUnits);
-			const hasGoodFreeUnits = unstableUnits.some(objUnit => objUnit.is_free && objUnit.sequence === 'good');
+			const hasGoodFreeUnits = unstableUnits.some(objUnit => objUnit.is_free && objUnit.sequence === 'good' && !objUnit.bAA);
 			if (hasGoodFreeUnits)
 				return cb();
 			require('./joint_storage.js').purgeUncoveredNonserialJointsUnderLock(0, cb);

@@ -612,7 +612,7 @@ function prepareParentsAndLastBallAndWitnessListUnit(arrWitnesses, arrFromAddres
 		if (bWithReferences)
 			return callbacks.ifError("some witnesses have references in their addresses");
 		const unstableUnits = Object.values(storage.assocUnstableUnits);
-		const hasGoodFreeUnits = unstableUnits.some(objUnit => objUnit.is_free && objUnit.sequence === 'good');
+		const hasGoodFreeUnits = unstableUnits.some(objUnit => objUnit.is_free && objUnit.sequence === 'good' && !objUnit.bAA);
 		if (!hasGoodFreeUnits)
 			await require('./joint_storage.js').purgeUncoveredNonserialJointsUnderLock(0);
 		db.takeConnectionFromPool(async function(conn){
