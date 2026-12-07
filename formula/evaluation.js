@@ -2695,7 +2695,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						if (fatal_error)
 							return cb(false);
 						console.log('log', entries);
-						logs.push(string_utils.cloneDeep(entries));
+						logs.push(string_utils.isTooBigObj(entries, { lengthLimit: 100000 }) ? ['[skipped: logs too big]'] : string_utils.cloneDeep(entries));
 						cb(true);
 					}
 				);
