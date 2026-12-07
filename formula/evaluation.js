@@ -2375,6 +2375,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						return cb(false);
 					if (!(res instanceof wrappedObject))
 						return setFatalError("scalar in foreach: " + res, { arr }, false, cb);
+					if (bPostPemCurvesFix && isTooBigObj(res.obj))
+						return setFatalError("object in " + op + " is too big", { arr }, false, cb);
 					evaluate(count_expr, function (count) {
 						if (fatal_error)
 							return cb(false);
@@ -2396,6 +2398,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							evaluate(bReduce ? initial_value_expr : "", initial_value => {
 								if (fatal_error)
 									return cb(false);
+								if (bPostPemCurvesFix && initial_value instanceof wrappedObject && isTooBigObj(initial_value.obj))
+									return setFatalError("initial value in reduce is too big", { arr }, false, cb);
 								var retValue = bArray ? [] : {};
 								var accumulator = initial_value;
 								async.eachOfSeries(
@@ -2596,6 +2600,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								return cb2(fatal_error);
 							if (!isValidValue(res) && !(res instanceof wrappedObject))
 								return setFatalError("bad value of function argument: " + JSON.stringify(res), { arr }, undefined, cb2);
+							if (bPostPemCurvesFix && res instanceof wrappedObject && isTooBigObj(res.obj))
+								return setFatalError("function argument is too big", { arr }, undefined, cb2);
 							args.push(res);
 							cb2();
 						});
