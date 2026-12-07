@@ -2292,6 +2292,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					else {
 						if (!bArray)
 							return setFatalError("not an array: " + JSON.stringify(res.obj), { arr }, false, cb);
+						if (bPostPemCurvesFix && isTooBigObj(res.obj))
+							return setFatalError("array in reverse is too big", { arr }, false, cb);
 						cb(new wrappedObject(string_utils.cloneDeep(res.obj).reverse()));
 					}
 				});
