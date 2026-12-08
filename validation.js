@@ -256,7 +256,7 @@ function validate(objJoint, callbacks, external_conn) {
 					(!("asset" in m.payload) || isStringOfLength(m.payload.asset, constants.HASH_LENGTH)) &&
 					m.payload.outputs.every(o => isNonemptyObject(o) && (isValidAddress(o.address) || objUnit.version === constants.versionWithoutTimestamp && ValidationUtils.isValidAddressAnyCase(o.address)) && isPositiveInteger(o.amount) && o.amount <= constants.MAX_CAP) &&
 					isNonemptyArray(m.payload.inputs) &&
-					m.payload.inputs.every(i => isNonemptyObject(i) && (!("type" in i) || ["issue", "headers_commission", "witnessing"].includes(i.type)));
+					m.payload.inputs.every(i => isNonemptyObject(i) && (!("type" in i) ? (isValidBase64(i.unit, constants.HASH_LENGTH) && isNonnegativeInteger(i.message_index) && isNonnegativeInteger(i.output_index)) : ["issue", "headers_commission", "witnessing"].includes(i.type)));
 			else
 				return true;
 		}))
