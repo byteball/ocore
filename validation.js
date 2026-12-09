@@ -1537,6 +1537,9 @@ function validateMessages(conn, arrMessages, objUnit, objValidationState, callba
 		}
 		return 0;
 	});
+	const firstMessage = arrSortedMessages[0].objMessage;
+	if (firstMessage.app !== 'payment' || !firstMessage.payload || firstMessage.payload.asset)
+		return callback("first sorted message must be a base payment message");
 	async.forEachOfSeries(
 		arrSortedMessages, 
 		function({ objMessage, message_index }, _sorted_idx, cb){
