@@ -1792,6 +1792,8 @@ function validateInlinePayload(conn, objMessage, message_index, objUnit, objVali
 			};
 			if (!objValidationState.hasBall && !objValidationState.bAA && storage.getMinRetrievableMci() >= constants.pemCurvesFixMci && objValidationState.last_ball_mci < constants.pemCurvesFixMci)
 				return callback(createTransientError("AA definition attached to an old part of the DAG"));
+			if (objValidationState.last_ball_mci >= constants.pemCurvesFixMci && objectLength.getLength(payload.definition, true) > 150000) // oversize fee would be already 180 GB
+				return callback("AA definition too large");
 			aa_validation.validateAADefinition(payload.definition, readGetterProps, objValidationState.last_ball_mci, function (err) {
 				if (err)
 					return callback(err);
