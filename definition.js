@@ -42,6 +42,10 @@ function pathIncludesOneOfAuthentifiers(path, arrAuthentifierPaths, bAssetCondit
 // validate definition of address or asset spending conditions
 function validateDefinition(conn, arrDefinition, objUnit, objValidationState, arrAuthentifierPaths, bAssetCondition, handleResult){
 	
+	// real units always have messages; empty ones come from signed messages, which have none to evaluate against
+	const bNoMessages = !!objUnit.messages && objUnit.messages.length === 0 && objValidationState.last_ball_mci >= constants.pemCurvesFixMci;
+	const bNoChainState = !!objValidationState.bSignerChosenLastBall;
+	
 	function getFilterError(filter){
 		if (!filter)
 			return "no filter";
@@ -115,6 +119,10 @@ function validateDefinition(conn, arrDefinition, objUnit, objValidationState, ar
 		var args = arr[1];
 		if (typeof op !== 'string')
 			return cb("op is not a string");
+		if (bNoMessages && ['has', 'has one', 'has equal', 'has one equal', 'sum', 'has definition change', 'age'].includes(op))
+			return cb(op + " depends on unit messages");
+		if (bNoChainState && ['seen address', 'seen definition change', 'attested', 'in data feed', 'in merkle', 'mci', 'age', 'timestamp', 'seen'].includes(op))
+			return cb(op + " depends on chain state"); // the signer could pick an old last ball
 		switch(op){
 			case 'or':
 			case 'and':
@@ -606,6 +614,8 @@ function validateDefinition(conn, arrDefinition, objUnit, objValidationState, ar
 					locals: {},
 					bAA: false,
 					bAssetCondition,
+					messages: objUnit.messages,
+					bNoChainState,
 				}, function (result) {
 					complexity = result.complexity;
 					count_ops = result.count_ops;

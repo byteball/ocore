@@ -224,6 +224,8 @@ exports.validate = function (opts, callback) {
 	var bGetters = opts.bGetters;
 	var bAA = opts.bAA;
 	var bAssetCondition = opts.bAssetCondition;
+	var bNoMessages = !!opts.messages && opts.messages.length === 0 && opts.mci >= constants.pemCurvesFixMci;
+	var bNoChainState = !!opts.bNoChainState;
 	var complexity = opts.complexity;
 	var count_ops = opts.count_ops;
 	var mci = opts.mci;
@@ -284,6 +286,8 @@ exports.validate = function (opts, callback) {
 		}
 		count_ops++;
 		var op = arr[0];
+		if (bNoChainState && ['data_feed', 'in_data_feed', 'attestation', 'mci', 'timestamp', 'asset', 'unit', 'definition', 'is_aa'].includes(op))
+			return cb(op + ' depends on chain state'); // the signer could pick an old last ball
 		switch (op) {
 			case '+':
 			case '-':
@@ -385,6 +389,8 @@ exports.validate = function (opts, callback) {
 
 			case 'input':
 			case 'output':
+				if (bNoMessages)
+					return cb(op + ' depends on unit messages');
 				if (bAA)
 					return cb(op + ' in AA');
 				if (bGetters)
@@ -458,6 +464,8 @@ exports.validate = function (opts, callback) {
 			
 			case 'trigger.data':
 				// for non-AAs too
+				if (bNoMessages)
+					return cb(op + ' depends on unit messages');
 				if (bGetters)
 					return cb(op + ' in getters');
 				cb();

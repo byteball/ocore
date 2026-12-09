@@ -220,6 +220,8 @@ function validateSignedMessage(conn, objSignedMessage, address, at, handleResult
 				bRetrying = false;
 				var last_ball_mci = rows[0].main_chain_index;
 				var last_ball_timestamp = rows[0].timestamp;
+				if (bPostPemCurvesFix && !(last_ball_mci >= constants.pemCurvesFixMci)) // the checks in the definition are gated on last_ball_mci
+					return handleResult("last_ball_unit has no mci or is before the fix");
 				storage.readDefinitionByAddress(conn, objAuthor.address, last_ball_mci, {
 					ifDefinitionNotFound: function (definition_chash) { // first use of the definition_chash (in particular, of the address, when definition_chash=address)
 						if (!bHasDefinition) {
@@ -271,6 +273,7 @@ function validateSignedMessage(conn, objSignedMessage, address, at, handleResult
 						last_ball_mci: last_ball_mci,
 						last_ball_timestamp: last_ball_timestamp,
 						bNoReferences: !bNetworkAware,
+						bSignerChosenLastBall: bNetworkAware && bPostPemCurvesFix,
 						complexity,
 						max_complexity,
 					};
