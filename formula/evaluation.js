@@ -37,6 +37,16 @@ function wrappedObject(obj){
 	this.frozen = false;
 }
 
+// error messages must not overflow the stack on deep objects
+function stringifyForError(x) {
+	try {
+		return JSON.stringify(x);
+	}
+	catch (e) {
+		return util.inspect((x instanceof wrappedObject) ? x.obj : x, { depth: 6 });
+	}
+}
+
 // sub-object -> its container, recorded when a sub-object is exposed as an alias (selectors, function args, foreach elements)
 const parents = new WeakMap();
 // copy produced by search criteria -> the original array it was filtered from
@@ -1236,7 +1246,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					if (fatal_error)
 						return cb(false);
 					if (typeof var_name !== 'string')
-						return setFatalError("local var name must be string, evaluated to " + JSON.stringify(var_name) + ` (${typeof var_name})`, { arr }, false, cb);
+						return setFatalError("local var name must be string, evaluated to " + stringifyForError(var_name) + ` (${typeof var_name})`, { arr }, false, cb);
 					var value = locals[var_name];
 					if (value === undefined || !hasOwnProperty(locals, var_name))
 						return cb(false);
@@ -1257,7 +1267,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					if (fatal_error)
 						return cb(false);
 					if (typeof var_name !== 'string')
-						return setFatalError("assignment: local var name must be string, " + var_name_or_expr + " evaluated to " + JSON.stringify(var_name) + ` (${typeof var_name})`, { arr, target: var_name_or_expr, var_name }, false, cb);
+						return setFatalError("assignment: local var name must be string, " + var_name_or_expr + " evaluated to " + stringifyForError(var_name) + ` (${typeof var_name})`, { arr, target: var_name_or_expr, var_name }, false, cb);
 					if (hasOwnProperty(locals, var_name)) {
 						if (!selectors)
 							return setFatalError("reassignment to " + var_name + ", old value " + locals[var_name], { arr }, false, cb);
@@ -1343,7 +1353,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					if (fatal_error)
 						return cb(false);
 					if (typeof var_name !== 'string')
-						return setFatalError("assignment: state var name must be string, " + var_name_or_expr + " evaluated to " + JSON.stringify(var_name) + ` (${typeof var_name})`, { arr }, false, cb);
+						return setFatalError("assignment: state var name must be string, " + var_name_or_expr + " evaluated to " + stringifyForError(var_name) + ` (${typeof var_name})`, { arr }, false, cb);
 					evaluate(rhs, function (res) {
 						if (fatal_error)
 							return cb(false);
@@ -1442,7 +1452,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					if (fatal_error)
 						return cb(false);
 					if (typeof var_name !== 'string')
-						return setFatalError("assignment: response var name must be string, " + var_name_or_expr + " evaluated to " + JSON.stringify(var_name) + ` (${typeof var_name})`, { arr }, false, cb);
+						return setFatalError("assignment: response var name must be string, " + var_name_or_expr + " evaluated to " + stringifyForError(var_name) + ` (${typeof var_name})`, { arr }, false, cb);
 					evaluate(rhs, function (res) {
 						if (fatal_error)
 							return cb(false);
@@ -2223,7 +2233,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								return setFatalError("not an object in join: " + res, { arr }, false, cb);
 							var values = Array.isArray(res.obj) ? res.obj : Object.keys(res.obj).sort().map(key => res.obj[key]);
 							if (!values.every(val => typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean'))
-								return setFatalError("some elements to be joined are not scalars: " + JSON.stringify(values), { arr }, false, cb);
+								return setFatalError("some elements to be joined are not scalars: " + stringifyForError(values), { arr }, false, cb);
 							var str = values.join(separator);
 							if (str.length > constants.MAX_AA_STRING_LENGTH)
 								return setFatalError("the string after join would be too long: " + str, { arr }, false, cb);
@@ -2305,12 +2315,12 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					var bArray = Array.isArray(res.obj);
 					if (op === 'keys') {
 						if (bArray)
-							return setFatalError("not an object but an array: " + JSON.stringify(res.obj), { arr }, false, cb);
+							return setFatalError("not an object but an array: " + stringifyForError(res.obj), { arr }, false, cb);
 						cb(new wrappedObject(Object.keys(res.obj).sort()));
 					}
 					else {
 						if (!bArray)
-							return setFatalError("not an array: " + JSON.stringify(res.obj), { arr }, false, cb);
+							return setFatalError("not an array: " + stringifyForError(res.obj), { arr }, false, cb);
 						if (bPostPemCurvesFix && isTooBigObj(res.obj))
 							return setFatalError("array in reverse is too big", { arr }, false, cb);
 						cb(new wrappedObject(string_utils.cloneDeep(res.obj).reverse()));
@@ -2841,7 +2851,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			else if (!bArray0 && !bArray1)
 				merged = { ...obj0, ...obj1 };
 			else
-				return { error: "trying to concat an object and array: " + JSON.stringify(obj0) + " and " + JSON.stringify(obj1) };
+				return { error: "trying to concat an object and array: " + util.inspect(obj0, { depth: 6 }) + " and " + util.inspect(obj1, { depth: 6 }) };
 			if (isTooBigObj(merged)) // the operands can be big inputs, only the result is limited
 				return { error: "concat: resulting object is too big" };
 			result = new wrappedObject(string_utils.cloneDeep(merged)); // the operands might be frozen, so clone
@@ -2943,7 +2953,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							return setFatalError("bad selector key: " + evaluated_key, { arr }, undefined, cb2);
 					}
 					else if (typeof evaluated_key !== 'string'){
-						const result = evaluated_key instanceof wrappedObject ? JSON.stringify(evaluated_key.obj) : evaluated_key;
+						const result = evaluated_key instanceof wrappedObject ? stringifyForError(evaluated_key.obj) : evaluated_key;
 						return setFatalError("result of " + JSON.stringify(key) + " is not a string or number: " + result, { arr }, undefined, cb2);
 					}
 					arrEvaluatedKeys.push(evaluated_key);
