@@ -6926,3 +6926,62 @@ Object.keys(legitMutations).forEach(name => {
 		t.regex(res, /DONE/);
 	});
 });
+
+// a too deep input can be passed around but not stringified or built upon
+function evalWithTooDeepObject(formula, bPostFix, cb) {
+	let big = {};
+	for (let i = 0; i < 150; i++)
+		big = { a: big };
+	const restoreFixMci = constants.pemCurvesFixMci;
+	constants.pemCurvesFixMci = bPostFix ? 0 : 100000;
+	evalFormulaWithVars({ formula, trigger: { data: { big } }, locals: {}, objValidationState, bObjectResultAllowed: true, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' }, res => {
+		constants.pemCurvesFixMci = restoreFixMci;
+		cb(res);
+	});
+}
+
+test.serial.cb('json_stringify of a too deep object fails after pemCurvesFixMci', t => {
+	evalWithTooDeepObject('json_stringify(trigger.data.big)', true, res => {
+		t.is(res, null);
+		t.end();
+	});
+});
+
+test.serial.cb('json_stringify of a too deep object is not checked before pemCurvesFixMci', t => {
+	evalWithTooDeepObject('json_stringify(trigger.data.big)', false, res => {
+		t.is(typeof res, 'string');
+		t.end();
+	});
+});
+
+[true, false].forEach(bPostFix => {
+	const when = (bPostFix ? 'after' : 'before') + ' pemCurvesFixMci';
+
+	test.serial.cb('too deep input can be the result ' + when, t => {
+		evalWithTooDeepObject('trigger.data.big', bPostFix, res => {
+			t.is(typeof res, 'object');
+			t.end();
+		});
+	});
+
+	test.serial.cb('too deep input can be returned from a function ' + when, t => {
+		evalWithTooDeepObject('$f = () => trigger.data.big; $f()', bPostFix, res => {
+			t.is(typeof res, 'object');
+			t.end();
+		});
+	});
+
+	test.serial.cb('too deep input can be concatenated if the result is small ' + when, t => {
+		evalWithTooDeepObject('trigger.data || {big: 1}', bPostFix, res => {
+			t.deepEqual(res, { big: 1 });
+			t.end();
+		});
+	});
+
+	test.serial.cb('too deep input cannot be concatenated if the result is too deep ' + when, t => {
+		evalWithTooDeepObject('trigger.data || {x: 1}', bPostFix, res => {
+			t.is(res, null);
+			t.end();
+		});
+	});
+});

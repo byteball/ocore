@@ -1156,8 +1156,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						evaluate(item_expr, function (res) {
 							if (fatal_error)
 								return cb2(fatal_error);
-							if (res instanceof wrappedObject)
+							if (res instanceof wrappedObject) {
+								if (bPostPemCurvesFix && isTooBigObj(res.obj))
+									return setFatalError("array item is too big", { arr }, undefined, cb2);
 								arrItems.push(string_utils.cloneDeep(res.obj)); // might be frozen
+							}
 							else {
 								if (!isValidValue(res))
 									return setFatalError("bad value " + res, { arr }, undefined, cb2);
@@ -1196,8 +1199,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						evaluate(pair[1], function (res) {
 							if (fatal_error)
 								return cb2(fatal_error);
-							if (res instanceof wrappedObject)
+							if (res instanceof wrappedObject) {
+								if (bPostPemCurvesFix && isTooBigObj(res.obj))
+									return setFatalError("dictionary value is too big", { arr }, undefined, cb2);
 								assignField(obj, key, string_utils.cloneDeep(res.obj)); // might be frozen
+							}
 							else {
 								if (!isValidValue(res))
 									return setFatalError("bad value " + res, { arr }, undefined, cb2);
@@ -1316,7 +1322,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						else { // regular assignment
 							if (res instanceof wrappedObject) { // copy because we might need to mutate it
 								if (isTooBigObj(res.obj))
-									return setFatalError("local_var_assignment: resulting object is too big "+JSON.stringify(res.obj), { arr }, false, cb);
+									return setFatalError("local_var_assignment: resulting object is too big", { arr }, false, cb);
 								assignField(locals, var_name, new wrappedObject(string_utils.cloneDeep(res.obj)));
 							}
 							else
@@ -1352,6 +1358,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							else {
 								if (assignment_op !== '=' && assignment_op !== '||=')
 									return setFatalError(assignment_op + " not supported for object vars", { arr }, false, cb);
+								if (isTooBigObj(res.obj)) // before stringifying, which might overflow the stack
+									return setFatalError("rhs of state var assignment is too big", { arr }, false, cb);
 								try {
 									var json = string_utils.getJsonSourceString(res.obj, true);
 								}
@@ -1360,8 +1368,6 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								}
 								if (json.length > constants.MAX_STATE_VAR_VALUE_LENGTH)
 									return setFatalError("state var value too long when in json: " + json, { arr }, false, cb);
-								if (isTooBigObj(res.obj))
-									return setFatalError("rhs of state var assignment is too big", { arr }, false, cb);
 								res = new wrappedObject(string_utils.cloneDeep(res.obj)); // make a copy
 							}
 						}
@@ -1985,8 +1991,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 				evaluate(expr, function (res) {
 					if (fatal_error)
 						return cb(false);
-					if (res instanceof wrappedObject)
+					if (res instanceof wrappedObject) {
+						if (bPostPemCurvesFix && isTooBigObj(res.obj)) // before stringifying, which might overflow the stack
+							return setFatalError("json_stringify: object is too big", { arr }, false, cb);
 						res = res.obj;
+					}
 					else if (Decimal.isDecimal(res)) {
 						if (!res.isFinite())
 							return setFatalError("not finite decimal: " + res, { arr }, false, cb);
@@ -2822,18 +2831,20 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 		}
 		var result;
 		if (operand0 instanceof wrappedObject && operand1 instanceof wrappedObject) {
-			var obj0 = string_utils.cloneDeep(operand0.obj); // might be frozen, so clone it
-			var obj1 = string_utils.cloneDeep(operand1.obj);
+			const obj0 = operand0.obj;
+			const obj1 = operand1.obj;
 			var bArray0 = Array.isArray(obj0);
 			var bArray1 = Array.isArray(obj1);
+			let merged;
 			if (bArray0 && bArray1)
-				result = new wrappedObject(obj0.concat(obj1));
+				merged = obj0.concat(obj1);
 			else if (!bArray0 && !bArray1)
-				result = new wrappedObject({ ...obj0, ...obj1 });
+				merged = { ...obj0, ...obj1 };
 			else
 				return { error: "trying to concat an object and array: " + JSON.stringify(obj0) + " and " + JSON.stringify(obj1) };
-			if (isTooBigObj(result.obj))
+			if (isTooBigObj(merged)) // the operands can be big inputs, only the result is limited
 				return { error: "concat: resulting object is too big" };
+			result = new wrappedObject(string_utils.cloneDeep(merged)); // the operands might be frozen, so clone
 		}
 		else { // one of operands is a string, then treat both as strings
 			if (operand0 instanceof wrappedObject)
