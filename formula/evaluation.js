@@ -2179,10 +2179,10 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								replacement = true;
 							replacement = replacement.toString();
 							var parts = str.split(search_str);
-							var new_str = parts.join(replacement);
-							if (new_str.length > constants.MAX_AA_STRING_LENGTH)
-								return setFatalError("the string after replace would be too long: " + new_str, { arr }, false, cb);
-							cb(new_str);
+							const new_length = str.length + Math.max(parts.length - 1, 0) * (replacement.length - search_str.length);
+							if (new_length > constants.MAX_AA_STRING_LENGTH)
+								return setFatalError("the string after replace would be too long: " + new_length, { arr }, false, cb);
+							cb(parts.join(replacement));
 						});
 					});
 				});
@@ -2234,10 +2234,13 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							var values = Array.isArray(res.obj) ? res.obj : Object.keys(res.obj).sort().map(key => res.obj[key]);
 							if (!values.every(val => typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean'))
 								return setFatalError("some elements to be joined are not scalars: " + stringifyForError(values), { arr }, false, cb);
-							var str = values.join(separator);
-							if (str.length > constants.MAX_AA_STRING_LENGTH)
-								return setFatalError("the string after join would be too long: " + str, { arr }, false, cb);
-							cb(str);
+							let joined_length = Math.max(values.length - 1, 0) * separator.length;
+							for (var i = 0; i < values.length; i++) {
+								joined_length += String(values[i]).length;
+								if (joined_length > constants.MAX_AA_STRING_LENGTH)
+									return setFatalError("the string after join would be too long: " + joined_length, { arr }, false, cb);
+							}
+							cb(values.join(separator));
 						}
 					});
 				});
