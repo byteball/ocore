@@ -37,6 +37,11 @@ function wrappedObject(obj){
 	this.frozen = false;
 }
 
+// sub-object -> its container, recorded when a sub-object is exposed as an alias (selectors, function args, foreach elements)
+const parents = new WeakMap();
+// copy produced by search criteria -> the original array it was filtered from
+const proxyOrigins = new WeakMap();
+
 function containsNonFiniteNumber(obj) {
 	if (typeof obj === 'number') return !isFinite(obj);
 	if (typeof obj !== 'object' || obj === null) return false;
@@ -1296,6 +1301,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 									assignByPath(locals[var_name].obj, arrKeys, res);
 									if (isTooBigObj(locals[var_name].obj))
 										return setFatalError("mutated object is too big", { arr }, false, cb);
+									if (bPostPemCurvesFix) { // the var might be an alias to a sub-object of a bigger tree
+										const top = getTopOfTree(locals[var_name].obj);
+										if (top === null || top !== locals[var_name].obj && isTooBigObj(top))
+											return setFatalError("tree of the mutated object is too big", { arr }, false, cb);
+									}
 								}
 								catch (e) {
 									return setFatalError(e.toString(), { arr }, false, cb);
@@ -2350,10 +2360,15 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								}
 								if (!ValidationUtils.isNonnegativeInteger(key))
 									return setFatalError("key to be deleted must be nonnegative integer: " + key, { arr }, false, cb);
+								if (bPostPemCurvesFix)
+									unlinkFromParent(res.obj[key], res.obj);
 								res.obj.splice(key, 1); // does nothing if the key is out of range
 							}
-							else
+							else {
+								if (bPostPemCurvesFix)
+									unlinkFromParent(res.obj[key.toString()], res.obj);
 								delete res.obj[key.toString()]; // does nothing if the key doesn't exist
+							}
 							cb(true);
 						});
 					});
@@ -2392,8 +2407,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								return cb(false);
 							var bArray = Array.isArray(res.obj);
 							var obj = res.obj;
-							if (bPostPemCurvesFix)
+							if (bPostPemCurvesFix) {
 								obj = bArray ? [...obj] : { ...obj }; // shallow copy in case any elements are deleted during iteration
+								for (const key in obj) // link now, an element might be gone from res.obj by its turn
+									linkToParent(obj[key], res.obj);
+							}
 							var arrElements = bArray ? obj : Object.keys(obj).sort();
 							if (arrElements.length > count)
 								return setFatalError("found " + arrElements.length + " elements in object, only up to " + count + " allowed", { arr }, false, cb);
@@ -2839,6 +2857,33 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			: string_utils.isTooDeeplyNestedOrHasTooManyNodes(obj);
 	}
 
+	function linkToParent(child, parent) {
+		if (typeof child !== 'object' || child === null)
+			return;
+		const origin = proxyOrigins.get(parent);
+		if (!origin)
+			parents.set(child, parent);
+		else if (origin.includes(child)) // otherwise it lives only in the search copy and is its own root
+			parents.set(child, origin);
+	}
+
+	// the old value stops being part of the tree; its own descendants keep pointing to it
+	function unlinkFromParent(child, parent) {
+		if (!proxyOrigins.has(parent) && parents.get(child) === parent)
+			parents.delete(child);
+	}
+
+	// null if the chain is implausibly long
+	function getTopOfTree(obj) {
+		for (let i = 0; i < 1000; i++) {
+			const parent = parents.get(obj);
+			if (!parent)
+				return obj;
+			obj = parent;
+		}
+		return null;
+	}
+
 	function readVar(param_address, var_name, cb2) {
 		if (!stateVars[param_address])
 			stateVars[param_address] = {};
@@ -2937,6 +2982,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 		if (Array.isArray(pointer) && typeof last_key !== 'number' && !(constants.bTestnet && bAA && mci < constants.v4UpgradeMci))
 			throw Error(`adding a non-numeric key ${last_key} to an array: ${pointer}`);
 		
+		if (bPostPemCurvesFix)
+			unlinkFromParent(pointer[last_key], pointer);
 		assignField(pointer, last_key, value);
 	}
 
@@ -2957,6 +3004,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							return cb2(fatal_error);
 						if (err)
 							return cb2(err);
+						if (bPostPemCurvesFix) {
+							const origin = proxyOrigins.get(value) || value;
+							proxyOrigins.set(filtered_array, origin);
+							parents.set(filtered_array, origin);
+						}
 						value = filtered_array;
 						cb2();
 					});
@@ -2976,6 +3028,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						value = unwrapOneElementArrays(value);
 					if (!hasOwnProperty(value, evaluated_key) || Decimal.isDecimal(value))
 						return cb2("no such key in data");
+					if (bPostPemCurvesFix)
+						linkToParent(value[evaluated_key], value);
 					value = value[evaluated_key];
 					cb2();
 				});
@@ -3232,7 +3286,11 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 	}
 
 	function unwrapOneElementArrays(value) {
-		return ValidationUtils.isArrayOfLength(value, 1) ? unwrapOneElementArrays(value[0]) : value;
+		if (!ValidationUtils.isArrayOfLength(value, 1))
+			return value;
+		if (bPostPemCurvesFix)
+			linkToParent(value[0], value);
+		return unwrapOneElementArrays(value[0]);
 	}
 
 	// same restrictions as for data_feed messages in validation.js

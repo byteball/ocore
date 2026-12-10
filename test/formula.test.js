@@ -6832,3 +6832,97 @@ test('Decimal toStringTag', t => {
 		t.deepEqual(count_ops, 3);
 	})
 });
+
+// mutations through aliases (function arguments, foreach elements, search results) must be checked against the size of the root object
+function evalAliasMutation(body, bPostFix, bDepthHelpers) {
+	const address = 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU';
+	let d = {};
+	for (let i = 0; i < 24; i++)
+		d = { a: d };
+	let formula = body;
+	if (bDepthHelpers) {
+		// $h1($x) grows $x to depth 150 through the aliases of its leaves
+		const leaf = '.a'.repeat(25);
+		const N = 6;
+		let funcs = '$d = trigger.data.d;\n$h' + N + ' = ($z) => { $z.a = $d; };\n';
+		for (let k = N - 1; k >= 1; k--)
+			funcs += '$h' + k + ' = ($z) => { $z.a = $d; $h' + (k + 1) + '($z' + leaf + '); };\n';
+		formula = funcs + body;
+	}
+	const restoreFixMci = constants.pemCurvesFixMci;
+	constants.pemCurvesFixMci = bPostFix ? 0 : 100000;
+	return new Promise(resolve => {
+		const vopts = { formula, complexity: 1, count_ops: 0, bAA: true, bStatementsOnly: true, mci: 1000, readGetterProps, locals: {} };
+		formulaParser.validate(vopts, vres => {
+			if (vres.error) {
+				constants.pemCurvesFixMci = restoreFixMci;
+				return resolve('validation error: ' + vres.error);
+			}
+			const trigger = { address, data: { s: 'a'.repeat(3000), d }, outputs: { base: 10000 } };
+			const opts = { conn: db, formula, trigger, bStatementsOnly: true, objValidationState: _.clone(objValidationState), address };
+			formulaParser.evaluate(opts, [], '', err => {
+				constants.pemCurvesFixMci = restoreFixMci;
+				resolve(err ? (err.formattedError ? err.formattedError.message : String(err)) : 'OK');
+			});
+		});
+	});
+}
+
+const aliasTooBig = /tree of the mutated object is too big/;
+
+const oversizedMutations = {
+	'argument alias': `$f = ($x, $s) => { $x.s = $s; }; $o = {a: {}, p: trigger.data.s}; $f($o.a, trigger.data.s); bounce('NOT CAUGHT');`,
+	'argument alias detached by assignment': `$f = ($r, $s) => { $r.a = {}; $s.x = trigger.data.s; }; $o = {a: {p: trigger.data.s, b: {}}}; $f($o, $o.a.b); bounce('NOT CAUGHT');`,
+	'argument alias detached by delete': `$f = ($r, $s) => { delete($r, 'a'); $s.x = trigger.data.s; }; $o = {a: {p: trigger.data.s, b: {}}}; $f($o, $o.a.b); bounce('NOT CAUGHT');`,
+	'argument alias detached by array delete': `$f = ($r, $s) => { delete($r.l, 0); $s.x = trigger.data.s; }; $o = {l: [{p: trigger.data.s, b: {}}]}; $f($o, $o.l[0].b); bounce('NOT CAUGHT');`,
+	'foreach element': `$o = {l: [{}], p: trigger.data.s}; foreach($o.l, 3, ($e) => { $e.s = trigger.data.s; }); bounce('NOT CAUGHT');`,
+	'search result': `$f = ($x, $s) => { $x.s = $s; }; $o = {l: [{k: 1, z: {}}], p: trigger.data.s}; $f($o.l[[.k = 1]][0].z, trigger.data.s); bounce('NOT CAUGHT');`,
+};
+
+Object.keys(oversizedMutations).forEach(name => {
+	test.serial('mutation via ' + name + ' is checked against the root after pemCurvesFixMci', async t => {
+		t.regex(await evalAliasMutation(oversizedMutations[name], true), aliasTooBig);
+	});
+});
+
+const deepMutations = {
+	'argument alias': `$o = {}; $h1($o); bounce('NOT CAUGHT');`,
+	'foreach element': `$arr = [{}, {}]; foreach($arr, 2, ($i, $x) => { if ($i == 1) { $h1($x); $x.q = 1; bounce('NOT CAUGHT'); } });`,
+	'foreach element deleted before its turn': `$arr = [{}, {}]; foreach($arr, 2, ($i, $x) => { if ($i == 0) { delete($arr, 1); } else { $h1($x); $x.q = 1; bounce('NOT CAUGHT'); } });`,
+	'foreach element overwritten before its turn': `$arr = [{}, {}]; foreach($arr, 2, ($i, $x) => { if ($i == 0) { $arr[1] = {}; } else { $h1($x); $x.q = 1; bounce('NOT CAUGHT'); } });`,
+	'foreach over dictionary, key deleted before its turn': `$o = {k1: {}, k2: {}}; foreach($o, 2, ($key, $x) => { if ($key == 'k1') { delete($o, 'k2'); } else { $h1($x); $x.q = 1; bounce('NOT CAUGHT'); } });`,
+	'foreach element after an earlier element was deleted': `$arr = [{}, {}]; foreach($arr, 2, ($i, $x) => { if ($i == 0) { delete($arr, 0); } else { $h1($x); $x.q = 1; bounce('NOT CAUGHT'); } });`,
+	'map element deleted before its turn': `$arr = [{}, {}]; $r = map($arr, 2, ($i, $x) => { if ($i == 0) { delete($arr, 1); return 0; } $h1($x); return length(json_stringify($x)); }); bounce('NOT CAUGHT ' || json_stringify($r));`,
+	'search result': `$arr = [{a: 1}]; $f = ($x) => { $h1($x[0]); $x[0].q = 1; bounce('NOT CAUGHT'); }; $f($arr[[.a = 1]]);`,
+	'search result with an element replaced in the copy': `$arr = [{a: 1}]; $f = ($x) => { $x[0] = {}; $h1($x[0]); $x[0].q = 1; bounce('NOT CAUGHT'); }; $f($arr[[.a = 1]]);`,
+	'search result with an element deleted from the original': `$arr = [{a: 1}]; $f = ($x) => { delete($arr, 0); $h1($x[0]); $x[0].q = 1; bounce('NOT CAUGHT'); }; $f($arr[[.a = 1]]);`,
+	'search result with a pushed element': `$arr = [{a: 1}]; $f = ($x) => { $x[] = {}; $h1($x[1]); $x[1].q = 1; bounce('NOT CAUGHT'); }; $f($arr[[.a = 1]]);`,
+};
+
+Object.keys(deepMutations).forEach(name => {
+	test.serial('too deep mutation via ' + name + ' is checked against the root after pemCurvesFixMci', async t => {
+		t.regex(await evalAliasMutation(deepMutations[name], true, true), aliasTooBig);
+	});
+});
+
+test.serial('too deep mutation via an alias is not checked against the root before pemCurvesFixMci', async t => {
+	const res = await evalAliasMutation(deepMutations['argument alias'], false, true);
+	t.notRegex(res, aliasTooBig);
+	t.regex(res, /NOT CAUGHT/);
+});
+
+const legitMutations = {
+	'argument alias': `$f = ($x) => { $x.y = 1; }; $o = {a: {}}; $f($o.a); if ($o.a.y != 1) bounce('wrong'); bounce('DONE');`,
+	'argument alias detached from the root': `$f = ($r, $s) => { delete($r, 'a'); $s.x = 5; }; $o = {a: {b: {}}}; $f($o, $o.a.b); bounce('DONE');`,
+	'foreach element deleted before its turn': `$arr = [{}, {}]; foreach($arr, 2, ($i, $x) => { if ($i == 0) { delete($arr, 1); } else { $x.q = 1; } }); bounce('DONE');`,
+	'search result': `$arr = [{a: 1}]; $f = ($x) => { $x[0].q = 1; $x[] = {}; $x[1].q = 2; }; $f($arr[[.a = 1]]); bounce('DONE');`,
+	'map element': `$arr = [{}, {}]; $r = map($arr, 2, ($x) => { $x.q = 1; return $x; }); bounce('DONE');`,
+};
+
+Object.keys(legitMutations).forEach(name => {
+	test.serial('small mutation via ' + name + ' is allowed after pemCurvesFixMci', async t => {
+		const res = await evalAliasMutation(legitMutations[name], true);
+		t.notRegex(res, aliasTooBig);
+		t.regex(res, /DONE/);
+	});
+});
