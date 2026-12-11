@@ -180,11 +180,56 @@ function validateAndFormatPemPubKey(pem_key, algo, handle, bPostPemCurvesFix) {
 	if (objSupportedPemTypes[typeIdentifiersHex].algo == "ECDSA" && objSupportedPemTypes[typeIdentifiersHex].hex_pub_key_length != (contentAloneHex.length - identifiersStart * 2 - identifiersLength *2 - 8))
 		return handle("wrong key length");
 
+	if (bPostPemCurvesFix && objSupportedPemTypes[typeIdentifiersHex].algo == "RSA" && !hasRsaExponent65537(contentAloneBuffer, identifiersStart + identifiersLength))
+		return handle("RSA public exponent must be 65537");
+
 	//we add back header and footer
 	pem_key =	"-----BEGIN PUBLIC KEY-----" + "\n";
 	pem_key += contentAloneB64+"\n";
 	pem_key += "-----END PUBLIC KEY-----";
 	return handle(null,pem_key);
+}
+
+// Reads a DER length at buf[pos]; returns {len, next} or null.
+function readDerLength(buf, pos) {
+	if (pos >= buf.length)
+		return null;
+	var b = buf[pos];
+	if (b <= 0x7F)
+		return { len: b, next: pos + 1 };
+	var n = b & 0x7F;
+	if (n < 1 || n > 2 || pos + 1 + n > buf.length)
+		return null;
+	var len = n === 1 ? buf[pos + 1] : buf.readUInt16BE(pos + 1);
+	return { len: len, next: pos + 1 + n };
+}
+
+// Expects DER at pos: BIT STRING { 00, SEQUENCE { INTEGER n, INTEGER e } } and checks e == 65537 (canonical encoding).
+function hasRsaExponent65537(der, pos) {
+	if (der[pos] !== 0x03)
+		return false;
+	var l = readDerLength(der, pos + 1);
+	if (!l || der[l.next] !== 0x00 || l.next + l.len !== der.length)
+		return false;
+	pos = l.next + 1;
+	if (der[pos] !== 0x30)
+		return false;
+	l = readDerLength(der, pos + 1);
+	if (!l || l.next + l.len !== der.length)
+		return false;
+	pos = l.next;
+	if (der[pos] !== 0x02)
+		return false;
+	l = readDerLength(der, pos + 1);
+	if (!l)
+		return false;
+	pos = l.next + l.len;
+	if (der[pos] !== 0x02)
+		return false;
+	l = readDerLength(der, pos + 1);
+	if (!l || l.len !== 3 || l.next + l.len !== der.length)
+		return false;
+	return der[l.next] === 0x01 && der[l.next + 1] === 0x00 && der[l.next + 2] === 0x01;
 }
 
 // Curves that are safe to use across all deployment targets.

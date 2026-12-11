@@ -74,6 +74,7 @@ var objValidationState = {
 	}]
 };
 
+var objValidationStatePostFix = Object.assign({}, objValidationState, { last_ball_mci: 99999999 });
 
 test.after.always(t => {
 	console.log('***** pem_sig.test done');
@@ -595,7 +596,6 @@ wtxsPV3F3i6MFRJgSRCbUChJkG9dqyGh7DqM7xwHn5YdqQ+HwfE4bw==\n\
 			signature: "MEUCIDbAjd+mtf4gim/5VkZdPnnexnS8hOCrGXMVFTOnO2MsAiEA7VtOW1aGhRaX5fbRCtNTosHCCmMQ7Z+kc76wUuPMMgU="
 		}
 	};
-	var objValidationStatePostFix = Object.assign({}, objValidationState, { last_ball_mci: 99999999 });
 	evalFormulaWithVars({ conn: null, formula:  "is_valid_sig(trigger.data.message, trigger.data.pem_key, trigger.data.signature)", trigger: trigger, objValidationState: objValidationStatePostFix, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' }, (res, complexity) => {
 		t.deepEqual(res, true);
 		t.deepEqual(complexity, 2);
@@ -805,6 +805,7 @@ yufZHPc4CmP84iPBG1yA4A==\n\
 });
 
 test.cb('is_valid_sig RSA 512 bits', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -824,6 +825,7 @@ test.cb('is_valid_sig RSA 512 bits', t => {
 });
 
 test.cb('is_valid_sig RSA 700 bits', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -844,6 +846,7 @@ test.cb('is_valid_sig RSA 700 bits', t => {
 });
 
 test.cb('is_valid_sig RSA 1024 bits', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -886,6 +889,7 @@ test.cb('is_valid_sig RSA 1024 bits publicExponent 17', t => {
 });
 
 test.cb('is_valid_sig RSA 1500 bits', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -908,6 +912,7 @@ test.cb('is_valid_sig RSA 1500 bits', t => {
 });
 
 test.cb('is_valid_sig RSA 2048 bits', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -932,6 +937,7 @@ test.cb('is_valid_sig RSA 2048 bits', t => {
 });
 
 test.cb('is_valid_sig RSA 2048 bits wrong sig', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -956,6 +962,7 @@ test.cb('is_valid_sig RSA 2048 bits wrong sig', t => {
 });
 
 test.cb('is_valid_sig RSA 4096 bits', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -985,6 +992,7 @@ test.cb('is_valid_sig RSA 4096 bits', t => {
 });
 
 test.cb('is_valid_sig RSA 1024 bits hexa sig', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1007,6 +1015,7 @@ test.cb('is_valid_sig RSA 1024 bits hexa sig', t => {
 });
 
 test.cb('is_valid_sig RSA pem too large', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1037,6 +1046,7 @@ test.cb('is_valid_sig RSA pem too large', t => {
 });
 
 test.cb('is_valid_sig RSA sig too large', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1067,6 +1077,7 @@ test.cb('is_valid_sig RSA sig too large', t => {
 
 
 test.cb('is_valid_sig RSA 512 bits wrong first sequence', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1085,6 +1096,7 @@ test.cb('is_valid_sig RSA 512 bits wrong first sequence', t => {
 });
 
 test.cb('is_valid_sig RSA 512 bits wrong second sequence', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1103,6 +1115,7 @@ test.cb('is_valid_sig RSA 512 bits wrong second sequence', t => {
 });
 
 test.cb('is_valid_sig RSA 512 bits empty signature', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1121,6 +1134,7 @@ test.cb('is_valid_sig RSA 512 bits empty signature', t => {
 });
 
 test.cb('is_valid_sig RSA 512 bits wrong identifier length', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1139,6 +1153,7 @@ test.cb('is_valid_sig RSA 512 bits wrong identifier length', t => {
 });
 
 test.cb('is_valid_sig RSA 1024 bits wrong second sequence', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -1157,6 +1172,7 @@ test.cb('is_valid_sig RSA 1024 bits wrong second sequence', t => {
 });
 
 test.cb('is_valid_sig RSA 2048 bits wrong second sequence', t => {
+	var objValidationState = objValidationStatePostFix;
 	var trigger = { data: 
 		{
 			pem_key: "-----BEGIN PUBLIC KEY-----\n\
@@ -2571,6 +2587,66 @@ test.cb('vrf_verify RSA 2048 bits empty random value', t => {
 		t.deepEqual(complexity, 2);
 		t.end();
 	})
+});
+
+// RSA 2048 bits, e=65537, generated with node crypto; the proof is the SHA256 signature of "thisIsAseed"
+const vrfKeyE65537 = "-----BEGIN PUBLIC KEY-----\n\
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsb/s+7/m66yCfN1OVdUY\n\
+kA/S1W6FMDHOcZy2Ue5gcFiwfFS1gwik+HzZJ/rDXUBK4WH5U9oJLX52PC8eXaGp\n\
+JcC3AScgVrHk17bTTiJfH5tiBHhVrEMxco9b2fSFryBIVEZmwsJhtHfGTz7ikBoU\n\
+S99P2LD5Y1gMQxvG3sBeIATeYNrWyJ5ntitluJ1DxZlZeHNWM6vj82QIYohc/XP+\n\
+3/zGI4rHyLnglaJYEX7nagwBqLXCI4TqVnbKKvWu3vAjp7oLeTVZFviDPbK2rUch\n\
+XBVMAFAPL4VVA2EBLdbwEeD/kUuLJASmaDOJcQ3kvXiPujarGo6EkPPMdrRNIari\n\
+XQIDAQAB\n\
+-----END PUBLIC KEY-----";
+const vrfProofE65537 = "a1c857cdf73bb300063c4cef767e9ed0021c1b5ec65a6984d9cef736243970bff1e24554548bdec80f358da7480cbcc6db308dfd4c0c802ee8ac502ae81af19b318be8b2646de248fae978f8c90c942177c61c54787b19b1487a35a0fc275b49a23a52054b84f7e0263db1c7d52ec836145e0d2254a3e0a5b2918f098b3dca94f7570909d42b6444d63beb9d0f9e1e018eb8671a8386e04958f7a118461ba965f4156cbb037298ccde78c1e821594af37029a283ff44bfe312b4c923f04276b0ecf5b5a0328dd16362068e8eb337fc9ad9e98577a0e9a73ff7766ee48f018b3c836ff244ba1459c819df2a5b9ba76e0220c47dfab9cbf095396b0fd736591bf4";
+
+function vrfVerifyWithState(t, objState, seed, proof, pem_key, expected) {
+	const trigger = { data: { pem_key, seed, proof } };
+	evalFormulaWithVars({ conn: null, formula:  "vrf_verify(trigger.data.seed, trigger.data.proof, trigger.data.pem_key)", trigger: trigger, objValidationState: objState, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' }, (res, complexity) => {
+		t.deepEqual(res, expected);
+		t.deepEqual(complexity, 2);
+		t.end();
+	})
+}
+
+test.cb('vrf_verify RSA 2048 bits e=65537 post-fix', t => {
+	vrfVerifyWithState(t, objValidationStatePostFix, "thisIsAseed", vrfProofE65537, vrfKeyE65537, true);
+});
+
+test.cb('vrf_verify RSA 2048 bits e=65537 pre-fix', t => {
+	vrfVerifyWithState(t, objValidationState, "thisIsAseed", vrfProofE65537, vrfKeyE65537, true);
+});
+
+test.cb('vrf_verify RSA 2048 bits e=65537 wrong proof post-fix', t => {
+	vrfVerifyWithState(t, objValidationStatePostFix, "thisIsAseed", "b" + vrfProofE65537.slice(1), vrfKeyE65537, false);
+});
+
+test.cb('vrf_verify RSA 2048 bits e=65537 wrong seed post-fix', t => {
+	vrfVerifyWithState(t, objValidationStatePostFix, "thisIsAnotherSeed", vrfProofE65537, vrfKeyE65537, false);
+});
+
+test.cb('vrf_verify RSA 2048 bits e=65537 empty seed post-fix', t => {
+	vrfVerifyWithState(t, objValidationStatePostFix, "", vrfProofE65537, vrfKeyE65537, null);
+});
+
+test.cb('vrf_verify RSA 2048 bits e=65537 empty proof post-fix', t => {
+	vrfVerifyWithState(t, objValidationStatePostFix, "thisIsAseed", "", vrfKeyE65537, null);
+});
+
+// The key of the pre-fix tests above has e=17, which is rejected post-fix
+test.cb('vrf_verify RSA 2048 bits e=17 post-fix', t => {
+	const pem_key = "-----BEGIN PUBLIC KEY-----\n\
+MIIBIDANBgkqhkiG9w0BAQEFAAOCAQ0AMIIBCAKCAQEAvb7LwrxSigIPYCCwGwvu\n\
+A5vnv41v2z0LzI7iDqiuDrK4kQJn26kjpX9qDcnot15lAgLew9yysuPZ57GfUKRL\n\
+4O9uk/pXaJGE0jV7+NLy//yL+udU648sfjKwxHhmT2AnbN41ZG1OCvSaFD+pZ+PT\n\
+fi6ywfj+k2IPwpphd/1TD2Uut6J08/gnUIWPsh05aegf8LJ/ZI/iRLQp1zcoGDvu\n\
+9v2S+RBvdF4aTCVTRxk1vL5C0x2O7r+WBIGqnyKfcIyYLKaj0cLBU0LZHRJXferO\n\
+ryzjmAQukg0obJYek+WzrZ57BP7xJ3AJV+hED/PY3PRwH6V+VP98a//QjcS0twcq\n\
++wIBEQ==\n\
+-----END PUBLIC KEY-----";
+	const proof = "33296bb4c9d56c36f9f9b877cf35becc63a99a9915016071027434aeac396b66aac2f93a59f4a49b8ca61c7e3e6ba072b76874c20363c6928c8ecfe317ae131e229d03d644c3a8577fd431c907e7536d5e89dacff244404fea8fe052371d483d52bea4bf31d8e4fa1c0608976c70d0f9686284454152104134988d32788b9b0d89c5b060a6aaf9b4744ad72ea1f63dd88531ad509758fc72ffa80de4730ab494b65cdc3c47aff09ed343c352c7c2a8a7c1d6d03a47eaf391d42f88d65d16800a5c527e3fa9364b82bc2796f807645a8d9842f267e74f7e594d31f8781ab81497ecf4c2a04ef978c0eb6e8fc0a2994dec191e8827574c0e8af0ab04c9ef2c1ea5";
+	vrfVerifyWithState(t, objValidationStatePostFix, "thisIsAseed", proof, pem_key, null);
 });
 
 test.cb('vrf_verify RSA 2048 bits bad key', t => {
