@@ -6,6 +6,7 @@ var async = require('async');
 var constants = require('./constants.js');
 var conf = require('./conf.js');
 var storage = require('./storage.js');
+const archiving = require('./archiving.js');
 var db = require('./db.js');
 var ecdsaSig = require('./signature.js');
 var merkle = require('./merkle.js');
@@ -1422,16 +1423,25 @@ function validateAuthentifiers(conn, address, this_asset, arrDefinition, objUnit
 						else if (!input.type){
 							input.type = "transfer";
 							conn.query(
-								"SELECT amount, address FROM outputs WHERE unit=? AND message_index=? AND output_index=?",
-								[input.unit, input.message_index, input.output_index],
+								"SELECT amount, address, sequence, main_chain_index FROM units \n\
+								LEFT JOIN outputs ON units.unit=outputs.unit AND message_index=? AND output_index=? \n\
+								WHERE units.unit=?",
+								[input.message_index, input.output_index, input.unit],
 								function(rows){
-									if (rows.length === 1){
-										console.log("src", rows[0]);
-										input.amount = rows[0].amount;
-										input.address = rows[0].address;
+									const row = rows[0];
+									// stripped locally and not stable in parents; a stable final-bad output can't be spent, so it stays an invalid input
+									const bStripped = !!row && !row.address && row.sequence === 'final-bad' && row.main_chain_index !== null && row.main_chain_index > objValidationState.last_ball_mci && row.main_chain_index < storage.getMinRetrievableMci();
+									const src_output = bStripped ? archiving.getCachedOutput(input.unit, input.message_index, input.output_index) : row;
+									// request the content only if we don't have it at all, and don't override a definitive error
+									if (bStripped && !src_output && !archiving.getCachedPrunedJoint(input.unit) && !fatal_error)
+										fatal_error = {error_code: "unresolved_dependency", arrMissingUnits: [input.unit], bRequestPrunedContent: true};
+									if (src_output && src_output.address){
+										console.log("src", src_output);
+										input.amount = src_output.amount;
+										input.address = src_output.address;
 									} // else will choke when checking the message
 									else{
-										console.log(rows.length+" src outputs found");
+										console.log("src output not found");
 										bHasInvalidInput = true;
 									}
 									cb4();
