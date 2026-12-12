@@ -2499,10 +2499,14 @@ function validatePaymentInputsAndOutputs(conn, payload, objAsset, message_index,
 									return cb("spending a stable final-bad output " + input.unit);
 							}
 							if (!src_output.address) {
-								if (src_output.sequence === 'final-bad' && src_output.main_chain_index < storage.getMinRetrievableMci()) { // already stripped locally
+								if (src_output.sequence === 'final-bad' && src_output.main_chain_index !== null && src_output.main_chain_index < storage.getMinRetrievableMci()) { // already stripped locally
 									const objCachedOutput = archiving.getCachedOutput(input.unit, input.message_index, input.output_index);
-									if (!objCachedOutput) // ask the peer who sent this unit. If the peer doesn't respond but other nodes have accepted the unit, they'll share it with us, we'll get here again and request input.unit from them
+									if (!objCachedOutput) {
+										if (archiving.getCachedPrunedJoint(input.unit)) // we have the content and it has no such output
+											return cb("output being spent " + input.unit + " not found");
+										// ask the peer who sent this unit. If the peer doesn't respond but other nodes have accepted the unit, they'll share it with us, we'll get here again and request input.unit from them
 										return cb({error_code: "unresolved_dependency", arrMissingUnits: [input.unit], bRequestPrunedContent: true});
+									}
 									src_output.address = objCachedOutput.address;
 									src_output.amount = objCachedOutput.amount;
 									src_output.denomination = objCachedOutput.denomination;
