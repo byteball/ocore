@@ -576,7 +576,7 @@ async function getBestParentUnit(conn, parent_units, last_ball_unit) {
 		return parent_units[0];
 	const objLastBallUnitProps = await storage.readUnitProps(conn, last_ball_unit);
 	const last_ball_mci = objLastBallUnitProps.main_chain_index;
-	return await storage.determineBestParent(conn, { parent_units, version: constants.version }, storage.getOpList(last_ball_mci), last_ball_mci >= constants.bestParentPrefersOpUpgradeMci);
+	return await storage.determineBestParent(conn, { parent_units, version: constants.version }, storage.getOpList(last_ball_mci), last_ball_mci >= constants.bestParentPrefersOpUpgradeMci, last_ball_mci >= constants.inclusiveWitnessedLevelUpgradeMci);
 }
 
 async function getLastBallInfo(conn, prows, arrFromAddresses) {

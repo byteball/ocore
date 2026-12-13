@@ -63,7 +63,7 @@ function updateMainChain(conn, batch, from_unit, last_added_unit, bKeepStability
 					if (last_ball_mci >= constants.bestParentPrefersOpUpgradeMci) {
 						const arrWitnesses = storage.getOpList(last_ball_mci);
 						const u = { version: constants.version, parent_units: arrParents };
-						storage.determineBestParent(conn, u, arrWitnesses, true, best_parent_unit => {
+						storage.determineBestParent(conn, u, arrWitnesses, true, last_ball_mci >= constants.inclusiveWitnessedLevelUpgradeMci, best_parent_unit => {
 							const witnessed_level = rows.find(row => row.best_parent_unit === best_parent_unit).witnessed_level;
 							handleLastUnitProps({ best_parent_unit, witnessed_level });
 						});

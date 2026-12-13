@@ -729,7 +729,7 @@ function determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses
 		});
 	}
 
-	determineBestParent(conn, {version, parent_units: arrParentUnits, witness_list_unit: 'none'}, arrWitnesses, bTieBreakerPrefersOP, function(best_parent_unit){
+	determineBestParent(conn, {version, parent_units: arrParentUnits, witness_list_unit: 'none'}, arrWitnesses, bTieBreakerPrefersOP, !!arrOwnAddresses, function(best_parent_unit){
 		if (!best_parent_unit)
 			return handleWitnessedLevelAndBestParent();
 		//	throw Error("no best parent of "+arrParentUnits.join(', ')+", witnesses "+arrWitnesses.join(', '));
@@ -2088,9 +2088,10 @@ function filterNewOrUnstableUnits(arrUnits, handleFilteredUnits){
 }
 
 // for unit that is not saved to the db yet
-function determineBestParent(conn, objUnit, arrWitnesses, bTieBreakerPrefersOP, handleBestParent){
+// bOpBeforeLevelDiff (only with bTieBreakerPrefersOP): OP-authored parent wins before the level-witnessed_level tie-break
+function determineBestParent(conn, objUnit, arrWitnesses, bTieBreakerPrefersOP, bOpBeforeLevelDiff, handleBestParent){
 	if (!handleBestParent)
-		return new Promise(resolve => determineBestParent(conn, objUnit, arrWitnesses, bTieBreakerPrefersOP, resolve));
+		return new Promise(resolve => determineBestParent(conn, objUnit, arrWitnesses, bTieBreakerPrefersOP, bOpBeforeLevelDiff, resolve));
 	const fVersion = parseFloat(objUnit.version);
 	// choose best parent among compatible parents only
 	const compatibilityCondition = fVersion >= constants.fVersion4 ? '' : `AND (witness_list_unit=? OR (
@@ -2126,6 +2127,8 @@ function determineBestParent(conn, objUnit, arrWitnesses, bTieBreakerPrefersOP, 
 				arrParentProps.sort(function (a, b) {
 					if (a.witnessed_level !== b.witnessed_level)
 						return b.witnessed_level - a.witnessed_level; // descending
+					if (bOpBeforeLevelDiff && a.isOP !== b.isOP)
+						return a.isOP ? -1 : 1;
 					if (a.level_diff !== b.level_diff)
 						return a.level_diff - b.level_diff; // ascending
 					if (a.isOP && !b.isOP) // OP parents are preferred over non-OP parents
@@ -2208,7 +2211,7 @@ function buildListOfMcUnitsWithPotentiallyDifferentWitnesslists(conn, objUnit, l
 	}
 
 	var arrMcUnits = [];
-	determineBestParent(conn, objUnit, arrWitnesses, false, function(best_parent_unit){
+	determineBestParent(conn, objUnit, arrWitnesses, false, false, function(best_parent_unit){
 		if (!best_parent_unit)
 			return handleList(false);
 		addAndGoUp(best_parent_unit);
