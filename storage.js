@@ -691,10 +691,17 @@ function determineIfWitnessAddressDefinitionsHaveReferences(conn, arrWitnesses, 
 	);
 }
 
-function determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, version, bTieBreakerPrefersOP, handleWitnessedLevelAndBestParent){
+// arrOwnAddresses: authors of the unit itself, counted as well (self-inclusive WL); null for the legacy WL that doesn't count the unit itself
+function determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, version, bTieBreakerPrefersOP, arrOwnAddresses, handleWitnessedLevelAndBestParent){
 	if (!handleWitnessedLevelAndBestParent)
-		return new Promise(resolve => determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, version, bTieBreakerPrefersOP, (witnessed_level, best_parent_unit) => resolve({ witnessed_level, best_parent_unit })));
+		return new Promise(resolve => determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, version, bTieBreakerPrefersOP, arrOwnAddresses, (witnessed_level, best_parent_unit) => resolve({ witnessed_level, best_parent_unit })));
 	var arrCollectedWitnesses = [];
+	if (arrOwnAddresses) {
+		for (let address of arrOwnAddresses) {
+			if (arrWitnesses.includes(address) && !arrCollectedWitnesses.includes(address))
+				arrCollectedWitnesses.push(address);
+		}
+	}
 	var my_best_parent_unit;
 	var count = 0;
 
@@ -728,7 +735,12 @@ function determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses
 		//	throw Error("no best parent of "+arrParentUnits.join(', ')+", witnesses "+arrWitnesses.join(', '));
 		my_best_parent_unit = best_parent_unit;
 	//	console.log({best_parent_unit})
-		addWitnessesAndGoUp(best_parent_unit);
+		if (arrCollectedWitnesses.length < constants.MAJORITY_OF_WITNESSES)
+			return addWitnessesAndGoUp(best_parent_unit);
+		// the unit's own authors already make the majority, WL is the unit's own level
+		conn.query("SELECT MAX(level) AS max_level FROM units WHERE unit IN(?)", [arrParentUnits], rows => {
+			handleWitnessedLevelAndBestParent(rows[0].max_level + 1, my_best_parent_unit);
+		});
 	});
 }
 

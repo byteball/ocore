@@ -500,10 +500,17 @@ async function saveJoint(objJoint, objValidationState, preCommitCallback, onDone
 		}
 		
 		// The level at which we collect at least 7 distinct witnesses while walking up the main chain from our unit.
-		// The unit itself is not counted even if it is authored by a witness
+		// Before inclusiveWitnessedLevelUpgradeMci, the unit itself is not counted even if it is authored by a witness
 		function updateWitnessedLevelByWitnesslist(arrWitnesses, cb){
 			var arrCollectedWitnesses = [];
 			var count = 0;
+			const bInclusive = (objValidationState.last_ball_mci >= constants.inclusiveWitnessedLevelUpgradeMci);
+			if (bInclusive) {
+				for (let author of objUnit.authors) {
+					if (arrWitnesses.includes(author.address) && !arrCollectedWitnesses.includes(author.address))
+						arrCollectedWitnesses.push(author.address);
+				}
+			}
 			
 			function setWitnessedLevel(witnessed_level){
 				profiler.start();
@@ -546,6 +553,8 @@ async function saveJoint(objJoint, objValidationState, preCommitCallback, onDone
 			}
 			
 			profiler.stop('write-update');
+			if (bInclusive && arrCollectedWitnesses.length >= constants.MAJORITY_OF_WITNESSES)
+				return setWitnessedLevel(objNewUnitProps.level);
 			addWitnessesAndGoUp(my_best_parent_unit);
 		}
 		

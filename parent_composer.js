@@ -165,7 +165,7 @@ function pickDeepParentUnits(conn, arrWitnesses, timestamp, max_wl, onDone){
 }
 
 function determineWitnessedLevels(conn, arrWitnesses, arrParentUnits, handleResult){
-	storage.determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, constants.version3, false, function(witnessed_level, best_parent_unit){
+	storage.determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, constants.version3, false, null, function(witnessed_level, best_parent_unit){
 		conn.query(
 			"SELECT unit, witnessed_level FROM units WHERE unit IN(?) ORDER BY witnessed_level DESC LIMIT 1",
 			[arrParentUnits],
@@ -396,7 +396,7 @@ function pickParentUnitsAndLastBall(conn, arrWitnesses, timestamp, arrFromAddres
 			prows = await filterParentsByTpsFeeAndReplace(conn, prows, arrFromAddresses);
 			let arrParentUnits = prows.map(row => row.unit);
 			console.log('parents', prows)
-			let lb = await getLastBallInfo(conn, prows);
+			let lb = await getLastBallInfo(conn, prows, arrFromAddresses);
 			if (lb)
 				return onDone(null, arrParentUnits.sort(), lb.ball, lb.unit, lb.main_chain_index);
 			console.log(`failed to find parents that satisfy all requirements, will try a subset with the most recent OP list`);
@@ -413,7 +413,7 @@ function pickParentUnitsAndLastBall(conn, arrWitnesses, timestamp, arrFromAddres
 				throw Error(`no uniform prows`);
 			if (uniform_prows.length < prows.length) {
 				arrParentUnits = uniform_prows.map(row => row.unit);
-				lb = await getLastBallInfo(conn, uniform_prows);
+				lb = await getLastBallInfo(conn, uniform_prows, arrFromAddresses);
 				if (lb)
 					return onDone(null, arrParentUnits.sort(), lb.ball, lb.unit, lb.main_chain_index);
 				console.log(`failed to find parents even when looking for parents with the new OP list`);
@@ -427,7 +427,7 @@ function pickParentUnitsAndLastBall(conn, arrWitnesses, timestamp, arrFromAddres
 			prows = await filterParentsWithOlderOpListAndReplace(conn, prows, top_ops, arrFromAddresses);
 			console.log('parents with older OP lists', prows)
 			arrParentUnits = prows.map(row => row.unit);
-			lb = await getLastBallInfo(conn, prows);
+			lb = await getLastBallInfo(conn, prows, arrFromAddresses);
 			if (lb)
 				return onDone(null, arrParentUnits.sort(), lb.ball, lb.unit, lb.main_chain_index);
 			onDone(`failed to find parents even when looking for parents with the older OP list`);
@@ -579,7 +579,7 @@ async function getBestParentUnit(conn, parent_units, last_ball_unit) {
 	return await storage.determineBestParent(conn, { parent_units, version: constants.version }, storage.getOpList(last_ball_mci), last_ball_mci >= constants.bestParentPrefersOpUpgradeMci);
 }
 
-async function getLastBallInfo(conn, prows) {
+async function getLastBallInfo(conn, prows, arrFromAddresses) {
 	const arrParentUnits = prows.map(row => row.unit);
 	const max_parent_wl = Math.max.apply(null, prows.map(row => row.witnessed_level));
 	const max_parent_last_ball_mci = Math.max.apply(null, prows.map(row => row.last_ball_mci));
@@ -606,7 +606,8 @@ async function getLastBallInfo(conn, prows) {
 		}
 		const arrWitnesses = storage.getOpList(row.main_chain_index);
 		const bTieBreakerPrefersOP = row.main_chain_index >= constants.bestParentPrefersOpUpgradeMci;
-		const { witnessed_level } = await storage.determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, constants.version, bTieBreakerPrefersOP);
+		const arrOwnAddresses = row.main_chain_index >= constants.inclusiveWitnessedLevelUpgradeMci ? arrFromAddresses : null;
+		const { witnessed_level } = await storage.determineWitnessedLevelAndBestParent(conn, arrParentUnits, arrWitnesses, constants.version, bTieBreakerPrefersOP, arrOwnAddresses);
 		if (witnessed_level >= max_parent_wl)
 			return row;
 	}

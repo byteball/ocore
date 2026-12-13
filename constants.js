@@ -103,6 +103,7 @@ exports.pemCurvesFixMci = exports.bTestnet ? 3975000 : 12305000;
 exports.noPrivateAssetsWithConditionsUpgradeMci = exports.bTestnet ? 3975000 : 12305000;
 exports.bestParentPrefersOpUpgradeMci = exports.bTestnet ? 3975000 : 12305000;
 exports.hiddenAATriggersUpgradeMci = exports.bTestnet ? 4015000 : 12305000;
+exports.inclusiveWitnessedLevelUpgradeMci = exports.bTestnet ? 4015000 : 12306000;
 
 
 if (process.env.devnet) {
@@ -146,6 +147,7 @@ if (process.env.devnet || process.env.GENESIS_UNIT) {
 	exports.noPrivateAssetsWithConditionsUpgradeMci = 0;
 	exports.bestParentPrefersOpUpgradeMci = 0;
 	exports.hiddenAATriggersUpgradeMci = 0;
+	exports.inclusiveWitnessedLevelUpgradeMci = 0;
 }
 
 // textcoins
