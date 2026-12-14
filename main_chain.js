@@ -777,6 +777,45 @@ function determineMaxAltLevel(conn, first_unstable_mc_index, first_unstable_mc_l
 	}
 }
 
+// arrMcWitnesses already have units with WL >= min_mc_wl on the main branch and won't join an alt branch if they post serially.
+// Even if all other OPs join it, alt WL can't get above the level where an alt best parent chain meets enough of arrMcWitnesses to complete a majority.
+async function determineMaxAltLevelByMcWitnesses(conn, arrAltBestChildren, arrMcWitnesses){
+	const count_required = constants.MAJORITY_OF_WITNESSES - (constants.COUNT_WITNESSES - arrMcWitnesses.length);
+	const rows = await conn.query(
+		`SELECT units.unit, best_parent_unit, level, address
+		FROM units
+		LEFT JOIN unit_authors ON units.unit=unit_authors.unit AND address IN(?)
+		WHERE units.unit IN(${arrAltBestChildren.map(db.escape).join(', ')})
+		ORDER BY level`,
+		[arrMcWitnesses]
+	);
+	const assocOwnWitnesses = {};
+	for (const row of rows) {
+		if (!assocOwnWitnesses[row.unit])
+			assocOwnWitnesses[row.unit] = [];
+		if (row.address)
+			assocOwnWitnesses[row.unit].push(row.address);
+	}
+	// the first count_required distinct MC witnesses met down the best parent chain of each unit, with the levels where they are met
+	const assocMetWitnesses = {};
+	// stays -1 if the chains leave the alt branches earlier, alt WL is then below first_unstable_mc_level
+	let max_alt_level = -1;
+	// sorted by level, so a best parent goes before its best children
+	for (const { unit, best_parent_unit, level } of rows) {
+		if (assocMetWitnesses[unit])
+			continue;
+		const arrMet = assocOwnWitnesses[unit].map(address => ({ address, level }));
+		for (const met of assocMetWitnesses[best_parent_unit] || []) {
+			if (arrMet.length < count_required && !arrMet.some(m => m.address === met.address))
+				arrMet.push(met);
+		}
+		assocMetWitnesses[unit] = arrMet;
+		if (arrMet.length >= count_required && arrMet[count_required - 1].level > max_alt_level)
+			max_alt_level = arrMet[count_required - 1].level;
+	}
+	return max_alt_level;
+}
+
 
 function determineIfStableInLaterUnitsWithMaxLastBallMciFastPath(conn, earlier_unit, arrLaterUnits, handleResult) {
 	if (!handleResult)
@@ -868,7 +907,9 @@ function determineIfStableInLaterUnits(conn, earlier_unit, arrLaterUnits, handle
 										console.log("couldn't collect 7 witnesses, earlier unit "+earlier_unit+", best children "+arrBestChildren.join(', ')+", later "+arrLaterUnits.join(', ')+", witnesses "+arrWitnesses.join(', ')+", collected witnesses "+arrCollectedWitnesses.join(', '));
 										return handleMinMcWl(null);
 									}
-									return handleMinMcWl(min_mc_wl);
+									// can be more than 7 if several witnesses have the same WL as the 7th one
+									const arrMcWitnesses = _.uniq(rows.filter(row => row.witnessed_level >= min_mc_wl).map(row => row.address));
+									return handleMinMcWl(min_mc_wl, arrMcWitnesses);
 								}
 								// it might be more optimistic because it collects 7 witness units, not 7 units posted by _different_ witnesses
 								findMinMcWitnessedLevelOld(function(old_min_mc_wl){
@@ -924,7 +965,26 @@ function determineIfStableInLaterUnits(conn, earlier_unit, arrLaterUnits, handle
 					);
 				}
 				
-				function determineIfHasAltBranches(handleHasAltBranchesResult){
+				// branches that start from lower MC units compete too unless these MC units are already stable in view of the later units
+				async function addDeeperAltBranchRootUnits(){
+					if (first_unstable_mc_index < constants.inclusiveWitnessedLevelUpgradeMci)
+						return;
+					const max_last_ball_mci = await new Promise(resolve => storage.readMaxLastBallMci(conn, arrLaterUnits, resolve));
+					if (max_last_ball_mci >= first_unstable_mc_index - 1)
+						return;
+					const alt_rows = await conn.query(
+						`SELECT chunits.unit
+						FROM units AS mcunits
+						CROSS JOIN units AS chunits ON chunits.best_parent_unit=mcunits.unit
+						WHERE mcunits.is_on_main_chain=1 AND mcunits.main_chain_index>=? AND mcunits.main_chain_index<?
+							AND chunits.is_on_main_chain=0`,
+						[max_last_ball_mci, first_unstable_mc_index]
+					);
+					arrAltBranchRootUnits = alt_rows.map(row => row.unit);
+				}
+
+				async function determineIfHasAltBranches(handleHasAltBranchesResult){
+					await addDeeperAltBranchRootUnits();
 					if (arrAltBranchRootUnits.length === 0)
 						return handleHasAltBranchesResult(false);
 					// check if alt branches are included by later units
@@ -1135,7 +1195,7 @@ function determineIfStableInLaterUnits(conn, earlier_unit, arrLaterUnits, handle
 					});
 				}
 				
-				findMinMcWitnessedLevel(function(min_mc_wl){
+				findMinMcWitnessedLevel(function(min_mc_wl, arrMcWitnesses){
 					//console.log("min mc wl", min_mc_wl);
 					if (min_mc_wl === null) // couldn't collect even 7 witnesses
 						return handleResult(false);
@@ -1165,7 +1225,13 @@ function determineIfStableInLaterUnits(conn, earlier_unit, arrLaterUnits, handle
 							console.log("determineIfStableInLaterUnits min_mc_wl < first_unstable_mc_level with branches: not stable took "+(Date.now()-start_time)+"ms");
 							return handleResult(false);
 						}
-						createListOfBestChildrenIncludedByLaterUnits(arrAltBranchRootUnits, function(arrAltBestChildren){
+						createListOfBestChildrenIncludedByLaterUnits(arrAltBranchRootUnits, async function(arrAltBestChildren){
+							if (first_unstable_mc_index >= constants.inclusiveWitnessedLevelUpgradeMci) {
+								const max_alt_level = await determineMaxAltLevelByMcWitnesses(conn, arrAltBestChildren, arrMcWitnesses);
+								console.log("determineIfStableInLaterUnits with branches took "+(Date.now()-start_time)+"ms");
+								// strict because alt WL can reach max_alt_level
+								return handleResult(min_mc_wl > max_alt_level);
+							}
 							determineMaxAltLevel(
 								conn, first_unstable_mc_index, first_unstable_mc_level, arrAltBestChildren, arrWitnesses,
 								function(max_alt_level){
