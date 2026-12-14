@@ -778,9 +778,9 @@ function determineMaxAltLevel(conn, first_unstable_mc_index, first_unstable_mc_l
 }
 
 // arrMcWitnesses already have units with WL >= min_mc_wl on the main branch and won't join an alt branch if they post serially.
-// Even if all other OPs join it, alt WL can't get above the level where an alt best parent chain meets enough of arrMcWitnesses to complete a majority.
+// Even if all other OPs and MAX_NONSERIAL_WITNESSES double-posting ones join it, alt WL can't get above the level where an alt best parent chain meets enough of arrMcWitnesses to complete a majority.
 async function determineMaxAltLevelByMcWitnesses(conn, arrAltBestChildren, arrMcWitnesses){
-	const count_required = constants.MAJORITY_OF_WITNESSES - (constants.COUNT_WITNESSES - arrMcWitnesses.length);
+	const count_required = constants.MAJORITY_OF_WITNESSES - (constants.COUNT_WITNESSES - arrMcWitnesses.length) - constants.MAX_NONSERIAL_WITNESSES;
 	const rows = await conn.query(
 		`SELECT units.unit, best_parent_unit, level, address
 		FROM units
@@ -891,11 +891,15 @@ function determineIfStableInLaterUnits(conn, earlier_unit, arrLaterUnits, handle
 							function(rows){
 								var arrCollectedWitnesses = [];
 								var min_mc_wl = -1;
+								// enough OPs to leave the others short of a majority even if MAX_NONSERIAL_WITNESSES of the collected ones double-post
+								const count_required = (first_unstable_mc_index >= constants.inclusiveWitnessedLevelUpgradeMci)
+									? Math.max(constants.MAJORITY_OF_WITNESSES, constants.COUNT_WITNESSES - constants.MAJORITY_OF_WITNESSES + 1 + constants.MAX_NONSERIAL_WITNESSES)
+									: constants.MAJORITY_OF_WITNESSES;
 								for (var i=0; i<rows.length; i++){
 									var row = rows[i];
 									if (arrCollectedWitnesses.indexOf(row.address) === -1){
 										arrCollectedWitnesses.push(row.address);
-										if (arrCollectedWitnesses.length >= constants.MAJORITY_OF_WITNESSES){
+										if (arrCollectedWitnesses.length >= count_required){
 											min_mc_wl = row.witnessed_level;
 											break;
 										}

@@ -14,6 +14,8 @@ exports.COUNT_WITNESSES = process.env.COUNT_WITNESSES || 12;
 exports.MAX_WITNESS_LIST_MUTATIONS = 1;
 exports.TOTAL_WHITEBYTES = process.env.TOTAL_WHITEBYTES || 1e15;
 exports.MAJORITY_OF_WITNESSES = (exports.COUNT_WITNESSES%2===0) ? (exports.COUNT_WITNESSES/2+1) : Math.ceil(exports.COUNT_WITNESSES/2);
+// how many OPs can post nonserially without breaking stability, 0 to 3 with 12 OPs
+exports.MAX_NONSERIAL_WITNESSES = 1;
 exports.COUNT_MC_BALLS_FOR_PAID_WITNESSING = process.env.COUNT_MC_BALLS_FOR_PAID_WITNESSING || 100;
 exports.EMERGENCY_OP_LIST_CHANGE_TIMEOUT = 3 * 24 * 3600;
 exports.EMERGENCY_COUNT_MIN_VOTE_AGE = 3600;
@@ -120,6 +122,7 @@ if (process.env.devnet) {
 
 	exports.COUNT_WITNESSES = 1;
 	exports.MAJORITY_OF_WITNESSES = (exports.COUNT_WITNESSES%2===0) ? (exports.COUNT_WITNESSES/2+1) : Math.ceil(exports.COUNT_WITNESSES/2);
+	exports.MAX_NONSERIAL_WITNESSES = 0;
 }
 
 // run the latest version
