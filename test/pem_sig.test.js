@@ -1190,6 +1190,99 @@ test.cb('is_valid_sig RSA 2048 bits wrong second sequence', t => {
 	})
 });
 
+// Post-fix, a key is accepted only in its canonical DER encoding: OpenSSL (node) and BoringSSL (Electron) disagree on the other ones
+const cat = (...parts) => Buffer.concat(parts.map(p => typeof p === 'number' ? Buffer.from([p]) : p));
+const derToPem = der => "-----BEGIN PUBLIC KEY-----\n" + der.toString('base64') + "\n-----END PUBLIC KEY-----";
+// bLong encodes the length (always < 0x80 here) in the non-minimal long form
+const tlv = (tag, content, bLong) => cat(tag, bLong ? cat(0x81, content.length) : content.length, content);
+
+function ecSpki(ids, point, o = {}) {
+	return tlv(0x30, cat(tlv(0x30, ids), tlv(0x03, cat(o.unused || 0, o.prefix || 4, point))), o.bLongOuter);
+}
+
+function rsaSpki(modulus, o = {}) {
+	const seq = tlv(0x30, cat(tlv(0x02, modulus, o.bLongModulus), Buffer.from('0203010001', 'hex')), o.bLongSeq);
+	return tlv(0x30, cat(tlv(0x30, Buffer.from('06092a864886f70d0101010500', 'hex')), tlv(0x03, cat(0, seq), o.bLongBitString)), o.bLongOuter);
+}
+
+function isValidSigWithState(t, objState, key, der, expected) {
+	const trigger = { data: { pem_key: derToPem(der), message: key.message, signature: key.signature } };
+	evalFormulaWithVars({ conn: null, formula:  "is_valid_sig(trigger.data.message, trigger.data.pem_key, trigger.data.signature)", trigger: trigger, objValidationState: objState, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' }, (res, complexity) => {
+		t.deepEqual(res, expected);
+		t.deepEqual(complexity, 2);
+		t.end();
+	})
+}
+
+// the keys of 'is_valid_sig prime256v1', 'is_valid_sig  secp256k1 base64' and 'is_valid_sig RSA 512 bits'
+const p256 = {
+	ids: Buffer.from('06072a8648ce3d020106082a8648ce3d030107', 'hex'),
+	der: Buffer.from("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEm0mHi/tkBaLsV3r8NkAe2qdxjELYEfj35hOsRLwauY4Zwcg3np9JwXnGKpqOcQqzAoGssdDu4VcEsLBH36aDOQ==", 'base64'),
+	message: "rSBCK+7STefBZw==",
+	signature: "3045022060987010a85c5d99eec8c47067e0b60fec8074c44a2d17015e3e07fa58f583db022100cc4d73b6be530fba46f92d8d315917bc0b370cce69dc964078271d384ff4f046",
+};
+p256.point = p256.der.slice(-64);
+const secp256k1Key = {
+	ids: Buffer.from('06072a8648ce3d020106052b8104000a', 'hex'),
+	der: Buffer.from("MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAEG7dvwfTNoLaqlZPiXoatOr7ru0qW3OE6wtxsPV3F3i6MFRJgSRCbUChJkG9dqyGh7DqM7xwHn5YdqQ+HwfE4bw==", 'base64'),
+	message: "4111c0dfc41d47f56248ccdc9009b98e7516d6f3db806e999ee5f27b574a48d6",
+	signature: "MEUCIDbAjd+mtf4gim/5VkZdPnnexnS8hOCrGXMVFTOnO2MsAiEA7VtOW1aGhRaX5fbRCtNTosHCCmMQ7Z+kc76wUuPMMgU=",
+};
+secp256k1Key.point = secp256k1Key.der.slice(-64);
+const rsa512 = {
+	der: Buffer.from("MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANOJ1Y6/6uzcHDa7Q1gLO9z0KGOM51sOPc2nfBF4RTobSVVpFnWtZF92r8iWCebwgSRSS9dEX6YIMIWNg11LbQ8CAwEAAQ==", 'base64'),
+	message: "44e8fd580c05c2ea8af20fbec3c83c6314baa7c05ec4e147fd21fd613eba73ce",
+	signature: "nzGFl7hkdz0TGS+QsN4LPbws1Ire1zdZQx/z1o1RrbR9KJ7YiQMoaSv0oW8Unz4VGunAlYIMuS4DqYoGfPwDcg==",
+};
+rsa512.modulus = rsa512.der.slice(25, 89); // has the top bit set, so its canonical encoding has a leading 00
+// generated with node crypto from two primes, canonical DER
+const rsa511 = {
+	der: Buffer.from("MFswDQYJKoZIhvcNAQEBBQADSgAwRwJAUGIvlaMicofELdSxocNTOhqMwMNKS2i2iIi6VU8BIXVZE2DBZhrYJlbZiI2zuvj3HUB0kYCNhzEgl9mVQSc+HQIDAQAB", 'base64'),
+	message: "hello obyte",
+	signature: "237201e11b25efe603332ed5d4c4e1c9a9a304bd32b7acaef6eeb1b6e46f65daaaa7d727c2ff1aaf815b6ee5e0a1c9fcc93dcc00528ae80ef6ffd1c23e2d9ec2",
+};
+
+test('pem key builders reproduce the canonical keys', t => {
+	t.deepEqual(ecSpki(p256.ids, p256.point), p256.der);
+	t.deepEqual(ecSpki(secp256k1Key.ids, secp256k1Key.point), secp256k1Key.der);
+	t.deepEqual(rsaSpki(cat(0, rsa512.modulus)), rsa512.der);
+});
+
+test.cb('is_valid_sig prime256v1 canonical key post-fix', t => {
+	isValidSigWithState(t, objValidationStatePostFix, p256, p256.der, true);
+});
+
+const nonCanonicalKeys = {
+	'prime256v1 hybrid point': [p256, ecSpki(p256.ids, p256.point, { prefix: 7 })],
+	'prime256v1 nonzero unused bits': [p256, ecSpki(p256.ids, p256.point, { unused: 1 })],
+	'prime256v1 long-form outer length': [p256, ecSpki(p256.ids, p256.point, { bLongOuter: true })],
+	'prime256v1 compressed point followed by filler': [p256, cat(tlv(0x30, cat(tlv(0x30, p256.ids), tlv(0x03, cat(0, 3, p256.point.slice(0, 32))))), Buffer.alloc(32))],
+	'secp256k1 long-form outer length': [secp256k1Key, ecSpki(secp256k1Key.ids, secp256k1Key.point, { bLongOuter: true })],
+	'RSA long-form outer length': [rsa512, rsaSpki(cat(0, rsa512.modulus), { bLongOuter: true })],
+	'RSA long-form bit string length': [rsa512, rsaSpki(cat(0, rsa512.modulus), { bLongBitString: true })],
+	'RSA long-form inner sequence length': [rsa512, rsaSpki(cat(0, rsa512.modulus), { bLongSeq: true })],
+	'RSA long-form modulus length': [rsa512, rsaSpki(cat(0, rsa512.modulus), { bLongModulus: true })],
+	'RSA zero-padded modulus': [rsa512, rsaSpki(cat(0, 0, rsa512.modulus))],
+	'RSA modulus without the sign byte': [rsa512, rsaSpki(rsa512.modulus)],
+	'RSA 511 bits': [rsa511, rsa511.der],
+	'RSA even modulus': [rsa512, rsaSpki(cat(0, rsa512.modulus.slice(0, -1), rsa512.modulus[63] & 0xFE))],
+};
+
+for (const name in nonCanonicalKeys) {
+	test.cb('is_valid_sig ' + name + ' post-fix', t => {
+		isValidSigWithState(t, objValidationStatePostFix, nonCanonicalKeys[name][0], nonCanonicalKeys[name][1], null);
+	});
+}
+
+// pre-fix, the result is that of OpenSSL as before
+test.cb('is_valid_sig prime256v1 long-form outer length pre-fix', t => {
+	isValidSigWithState(t, objValidationState, p256, nonCanonicalKeys['prime256v1 long-form outer length'][1], true);
+});
+
+test.cb('is_valid_sig RSA 511 bits pre-fix', t => {
+	isValidSigWithState(t, objValidationState, rsa511, rsa511.der, true);
+});
+
 test.cb('is_valid_sig RSA 1024 bits PSS padding (non-deterministic)', t => {
 	var trigger = { data: 
 		{

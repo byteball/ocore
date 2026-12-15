@@ -8,6 +8,9 @@ var crypto = require('crypto');
 // Checked at the correct structural position in the DER to avoid false matches against key material.
 var SECP256K1_ALG_ID = Buffer.from('06072a8648ce3d020106052b8104000a', 'hex');
 
+// BoringSSL (Electron) rejects shorter RSA keys while OpenSSL accepts them
+const MIN_RSA_MODULUS_BITS = 512;
+
 function sign(hash, priv_key){
 	var res = ecdsa.ecdsaSign(hash, priv_key);
 	return Buffer.from(res.signature).toString("base64");
@@ -183,6 +186,31 @@ function validateAndFormatPemPubKey(pem_key, algo, handle, bPostPemCurvesFix) {
 	if (bPostPemCurvesFix && objSupportedPemTypes[typeIdentifiersHex].algo == "RSA" && !hasRsaExponent65537(contentAloneBuffer, identifiersStart + identifiersLength))
 		return handle("RSA public exponent must be 65537");
 
+	if (bPostPemCurvesFix) {
+		const keyStart = identifiersStart + identifiersLength;
+		let publicKey;
+		if (objSupportedPemTypes[typeIdentifiersHex].algo == "RSA") {
+			var modulus = readRsaModulus(contentAloneBuffer, keyStart);
+			if (getBitLength(modulus) < MIN_RSA_MODULUS_BITS)
+				return handle("RSA modulus is too short");
+			// BoringSSL (Electron) fails to parse a key with an even modulus while OpenSSL parses it
+			if (!(modulus[modulus.length - 1] & 1))
+				return handle("RSA modulus is even");
+			if (modulus[0] & 0x80)
+				modulus = Buffer.concat([Buffer.from([0x00]), modulus]);
+			publicKey = derTlv(0x30, Buffer.concat([derTlv(0x02, modulus), Buffer.from([0x02, 0x03, 0x01, 0x00, 0x01])]));
+		}
+		else
+			publicKey = Buffer.concat([Buffer.from([0x04]), contentAloneBuffer.slice(keyStart + 4)]); // uncompressed point X||Y
+		const canonicalBuffer = derTlv(0x30, Buffer.concat([
+			derTlv(0x30, contentAloneBuffer.slice(identifiersStart, keyStart)),
+			derTlv(0x03, Buffer.concat([Buffer.from([0x00]), publicKey]))
+		]));
+		// OpenSSL (node) and BoringSSL (Electron) disagree on some non-canonical encodings
+		if (!canonicalBuffer.equals(contentAloneBuffer))
+			return handle("pem key is not in canonical DER encoding");
+	}
+
 	//we add back header and footer
 	pem_key =	"-----BEGIN PUBLIC KEY-----" + "\n";
 	pem_key += contentAloneB64+"\n";
@@ -202,6 +230,28 @@ function readDerLength(buf, pos) {
 		return null;
 	var len = n === 1 ? buf[pos + 1] : buf.readUInt16BE(pos + 1);
 	return { len: len, next: pos + 1 + n };
+}
+
+function derTlv(tag, content) {
+	const len = content.length;
+	const header = len < 0x80 ? [tag, len] : len < 0x100 ? [tag, 0x81, len] : [tag, 0x82, len >> 8, len & 0xFF];
+	return Buffer.concat([Buffer.from(header), content]);
+}
+
+function getBitLength(buf) {
+	return buf.length ? (buf.length - 1) * 8 + 32 - Math.clz32(buf[0]) : 0;
+}
+
+// Modulus without leading zeros; the structure at pos must have passed hasRsaExponent65537.
+function readRsaModulus(der, pos) {
+	let l = readDerLength(der, pos + 1); // BIT STRING
+	l = readDerLength(der, l.next + 2); // SEQUENCE after the unused bits byte
+	l = readDerLength(der, l.next + 1); // INTEGER
+	let start = l.next;
+	const end = l.next + l.len;
+	while (start < end && der[start] === 0x00)
+		start++;
+	return der.slice(start, end);
 }
 
 // Expects DER at pos: BIT STRING { 00, SEQUENCE { INTEGER n, INTEGER e } } and checks e == 65537 (canonical encoding).
