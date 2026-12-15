@@ -231,7 +231,8 @@ CREATE TABLE attestations (
 	FOREIGN KEY (unit) REFERENCES units(unit)
 );
 CREATE INDEX attestationsByAddress ON attestations(address);
-CREATE INDEX attestationsIndexByAttestorAddress ON attestations(attestor_address);
+--CREATE INDEX attestationsIndexByAttestorAddress ON attestations(attestor_address);
+CREATE INDEX attestationsByAttestorAndAddress ON attestations(attestor_address, address);
 
 CREATE TABLE assets (
 	unit CHAR(44) NOT NULL PRIMARY KEY,
@@ -742,6 +743,7 @@ CREATE TABLE attested_fields (
 );
 CREATE INDEX attestedFieldsByAttestorFieldValue ON attested_fields(attestor_address, `field`, `value`);
 CREATE INDEX attestedFieldsByAddressField ON attested_fields(address, `field`);
+CREATE INDEX attestedFieldsByAttestorAddressField ON attested_fields(attestor_address, address, `field`);
 
 
 -- user enters an email address (it is original address) and it is translated to BB address
@@ -931,4 +933,4 @@ CREATE TABLE IF NOT EXISTS arbiter_disputes (
 	FOREIGN KEY (arbstore_device_address) REFERENCES correspondent_devices(device_address)
 );
 
-PRAGMA user_version=50;
+PRAGMA user_version=51;

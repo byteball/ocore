@@ -4,7 +4,7 @@ var eventBus = require('./event_bus.js');
 var constants = require("./constants.js");
 var conf = require("./conf.js");
 
-var VERSION = 50;
+var VERSION = 51;
 
 var async = require('async');
 var bCordova = (typeof window === 'object' && window.cordova);
@@ -640,6 +640,10 @@ function migrateDb(connection, onDone){
 				if (version < 50) {
 					connection.addQuery(arrQueries, "ALTER TABLE wallet_arbiter_contracts ADD COLUMN my_pairing_code VARCHAR(200) NULL");
 					connection.addQuery(arrQueries, "PRAGMA user_version=50");
+				}
+				if (version < 51) {
+					connection.addQuery(arrQueries, "CREATE INDEX IF NOT EXISTS attestationsByAttestorAndAddress ON attestations(attestor_address, address)");
+					connection.addQuery(arrQueries, "CREATE INDEX IF NOT EXISTS attestedFieldsByAttestorAddressField ON attested_fields(attestor_address, address, `field`)");
 				}
 				cb();
 			},

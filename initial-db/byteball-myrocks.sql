@@ -213,7 +213,8 @@ CREATE TABLE attestations (
 	-- name VARCHAR(44) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
 	PRIMARY KEY (unit, message_index),
 	KEY byAddress(address),
-	KEY (attestor_address)
+	KEY (attestor_address),
+	KEY attestationsByAttestorAndAddress(attestor_address, address)
 ) ENGINE=RocksDB  DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 
 
@@ -707,6 +708,7 @@ CREATE TABLE attested_fields (
 ) ENGINE=RocksDB  DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 CREATE INDEX attestedFieldsByAttestorFieldValue ON attested_fields(attestor_address, `field`, `value`);
 CREATE INDEX attestedFieldsByAddressField ON attested_fields(address, `field`);
+CREATE INDEX attestedFieldsByAttestorAddressField ON attested_fields(attestor_address, address, `field`);
 
 
 -- user enters an email address (it is original address) and it is translated to BB address
