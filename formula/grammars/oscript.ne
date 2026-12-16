@@ -524,7 +524,8 @@ P -> "(" expr ")" {% function(d) {return addLocation(d[1], d); } %}
 	| string {% id %}
 
 exp_pairs -> (P "^"):*  {% function(d) {
-	if (d[0].length > 100) throw new Error("too many exponents");
+	// longer chains have no practical use, and their parse time grows quadratically with the length
+	if (d[0].length > 10) throw new Error("too many exponents");
 	return d[0];
 } %}
 

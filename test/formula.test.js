@@ -6651,7 +6651,7 @@ test.cb('deep ternary chain resolves the correct branch', t => {
 test.cb('deep exponent chain evaluates without blowing up', t => {
 	var trigger = { data: { q: { a: 6 } } };
 	var stateVars = {};
-	const depth = 80; // stays under the unrelated 100-level AST recursion depth cap in validation.js
+	const depth = 10; // the grammar cap on chained exponents
 	var formula = '1^'.repeat(depth) + '2'; // 1^(1^(...^(1^2))) = 1 regardless of depth
 	evalFormulaWithVars({ conn: db, formula: formula, trigger: trigger, locals: {  }, stateVars: stateVars, objValidationState: objValidationState, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU'}, (res, complexity, count_ops) => {
 		t.deepEqual(res, 1);
@@ -6669,13 +6669,13 @@ test('ternary chain of 101 is rejected by the grammar cap', t => {
 	t.true(error.message.includes('too many nested ternary expressions'));
 });
 
-test('exponent chain of exactly 100 parses (at the grammar cap)', t => {
-	var results = parseWithGrammar('1^'.repeat(100) + '1');
+test('exponent chain of exactly 10 parses (at the grammar cap)', t => {
+	var results = parseWithGrammar('1^'.repeat(10) + '1');
 	t.is(results.length, 1);
 });
 
-test('exponent chain of 101 is rejected by the grammar cap', t => {
-	var error = t.throws(() => parseWithGrammar('1^'.repeat(101) + '1'));
+test('exponent chain of 11 is rejected by the grammar cap', t => {
+	var error = t.throws(() => parseWithGrammar('1^'.repeat(11) + '1'));
 	t.true(error.message.includes('too many exponents'));
 });
 

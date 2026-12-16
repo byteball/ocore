@@ -606,7 +606,8 @@ var grammar = {
     {"name": "exp_pairs$ebnf$1$subexpression$1", "symbols": ["P", {"literal":"^"}]},
     {"name": "exp_pairs$ebnf$1", "symbols": ["exp_pairs$ebnf$1", "exp_pairs$ebnf$1$subexpression$1"], "postprocess": function arrpush(d) {return d[0].concat([d[1]]);}},
     {"name": "exp_pairs", "symbols": ["exp_pairs$ebnf$1"], "postprocess":  function(d) {
-        	if (d[0].length > 100) throw new Error("too many exponents");
+        	// longer chains have no practical use, and their parse time grows quadratically with the length
+        	if (d[0].length > 10) throw new Error("too many exponents");
         	return d[0];
         } },
     {"name": "Exp", "symbols": ["exp_pairs", "P"], "postprocess":  function(d) {
