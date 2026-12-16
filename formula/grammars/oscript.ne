@@ -153,27 +153,32 @@
 
 	// A valid formula has at most MAX_OPS (2000) ops, so a longer chain is rejected early to bound the Earley state sets.
 	var MAX_CHAIN = 2000;
-	// kept off the nodes so that it doesn't show up in error messages that inspect the AST
-	var chainDepths = new WeakMap();
+	// Depths are kept on the nodes as non-enumerable symbol properties: they don't show up in error messages that inspect the AST,
+	// and, unlike WeakMap entries, they cost nothing once the parse is over (cached parse results kept millions of WeakMap entries alive, which slowed down every later parse).
+	const CHAIN_DEPTH = Symbol('chainDepth');
+	const AST_DEPTH = Symbol('astDepth');
+
+	function setHidden(node, key, value) {
+		Object.defineProperty(node, key, { value: value, writable: true, configurable: true });
+	}
 
 	// node: result of a left-recursive binary rule; left: its left operand
 	function chained(node, left) {
-		var depth = (chainDepths.get(left) || 0) + 1;
+		const depth = ((left && left[CHAIN_DEPTH]) || 0) + 1;
 		if (depth > MAX_CHAIN)
 			throw new Error("too many chained operators");
-		chainDepths.set(node, depth);
+		setHidden(node, CHAIN_DEPTH, depth);
 		return node;
 	}
 
 	// Valid formulas are far shallower; bounds the depth that nested parens x long chains could otherwise compound to.
 	const MAX_AST_DEPTH = MAX_CHAIN + 100;
-	let astDepths = new WeakMap();
 
 	// levels: how many untracked containers to look through
 	function childDepth(v, levels) {
 		if (!v || typeof v !== 'object')
 			return 0;
-		const depth = astDepths.get(v);
+		const depth = v[AST_DEPTH];
 		if (depth || !levels)
 			return depth || 0;
 		let max = 0;
@@ -193,7 +198,7 @@
 			max = Math.max(max, childDepth(node[i], 2));
 		if (max + 1 > MAX_AST_DEPTH)
 			throw new Error("expression is nested too deeply");
-		astDepths.set(node, max + 1);
+		setHidden(node, AST_DEPTH, max + 1);
 	}
 
 	function addLocation(returnValue, d, context) {
