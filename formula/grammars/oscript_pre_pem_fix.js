@@ -273,7 +273,13 @@ var grammar = {
         } },
     {"name": "search_param$subexpression$1", "symbols": ["expr"]},
     {"name": "search_param$subexpression$1", "symbols": [{"literal":"none"}]},
-    {"name": "search_param", "symbols": ["search_fields", "comparisonOperator", "search_param$subexpression$1"], "postprocess": function(d) { return addLocation([d[0], d[1], d[2][0]], d); }},
+    {"name": "search_param", "symbols": ["search_fields", "comparisonOperator", "search_param$subexpression$1"], "postprocess": function(d) {
+        	let value = d[2][0];
+        	// a plain marker instead of the lexer token, to keep the AST free of lexer internals and serializable. Not a string: that would be the string literal 'none'
+        	if (value.type === 'keyword' && value.value === 'none')
+        		value = { value: 'none' };
+        	return addLocation([d[0], d[1], value], d);
+        } },
     {"name": "search_param_list$ebnf$1", "symbols": []},
     {"name": "search_param_list$ebnf$1$subexpression$1", "symbols": [{"literal":","}, "search_param"]},
     {"name": "search_param_list$ebnf$1", "symbols": ["search_param_list$ebnf$1", "search_param_list$ebnf$1$subexpression$1"], "postprocess": function arrpush(d) {return d[0].concat([d[1]]);}},

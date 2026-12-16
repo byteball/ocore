@@ -399,7 +399,13 @@ search_fields -> (%dotSelector):+ {% function(d) {
 	return d[0].map(field => field[0].value.substr(1));
 } %}
 
-search_param ->  search_fields comparisonOperator (expr|"none")  {% function(d) { return addLocation([d[0], d[1], d[2][0]], d); } %}
+search_param ->  search_fields comparisonOperator (expr|"none")  {% function(d) {
+	let value = d[2][0];
+	// a plain marker instead of the lexer token, to keep the AST free of lexer internals and serializable. Not a string: that would be the string literal 'none'
+	if (value.type === 'keyword' && value.value === 'none')
+		value = { value: 'none' };
+	return addLocation([d[0], d[1], value], d);
+} %}
 
 search_param_list -> search_param ("," search_param):*  {% function(d) { if (d[1].length + 1 > 5) throw new Error("too many search params"); return addLocation([d[0]].concat(d[1].map(function (item) {return item[1];})), d);   } %}
 
