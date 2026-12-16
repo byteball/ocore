@@ -5,6 +5,12 @@ var ValidationUtils = require("../validation_utils.js");
 const grammar = require("./grammars/oscript.js");
 const grammarPrePemFix = require("./grammars/oscript_pre_pem_fix.js");
 
+// built once: constructing a Grammar from the compiled rules on every parse took longer than parsing a short formula
+const grammars = {
+	post: nearley.Grammar.fromCompiled(grammar),
+	pre: nearley.Grammar.fromCompiled(grammarPrePemFix),
+};
+
 var cacheLimit = 100;
 // parse results differ between the grammars, so each has its own cache
 let caches = {
@@ -20,7 +26,7 @@ function parseFormula(formula, bPostPemCurvesFix) {
 	let c = bPostPemCurvesFix ? caches.post : caches.pre;
 	if (c.results[formula])
 		return c.results[formula];
-	let parser = new nearley.Parser(nearley.Grammar.fromCompiled(bPostPemCurvesFix ? grammar : grammarPrePemFix));
+	let parser = new nearley.Parser(bPostPemCurvesFix ? grammars.post : grammars.pre);
 	parser.feed(formula);
 	c.formulas.push(formula);
 	c.results[formula] = parser.results;
