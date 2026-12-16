@@ -23,7 +23,8 @@ if (process.platform === 'win32') {
 }
 
 // raw utf8 keys and values, byte-compatible with the data written by the old rocksdb binding
-const db_options = { keyEncoding: 'binary', encoding: 'binary' };
+// zstd applies to newly written files only; existing files stay readable and get recompressed as they are compacted
+const db_options = { keyEncoding: 'binary', encoding: 'binary', compression: 'zstd' };
 
 // read-only follower of a live process, must be outside the rocksdb dir
 const secondary_path = process.env.KVSTORE_SECONDARY_PATH;
