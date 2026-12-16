@@ -1027,7 +1027,7 @@ exports.validate = function (opts, callback) {
 								return cb("callback function must have 2 or 3 arguments");
 						}
 						complexity += (funcProps.complexity === 0) ? 1 : count * funcProps.complexity;
-						count_ops += count * funcProps.count_ops;
+						count_ops += count * Math.max(funcProps.count_ops, bPostPemCurvesFix ? 1 : 0);
 						if (op !== 'reduce')
 							return evaluate(expr, cb);
 						evaluate(expr, err => {
