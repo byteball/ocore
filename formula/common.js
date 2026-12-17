@@ -1,15 +1,99 @@
+const fs = require('fs');
+const crypto = require('crypto');
 const nearley = require("nearley");
 var Decimal = require('decimal.js');
 var constants = require('../constants');
 var ValidationUtils = require("../validation_utils.js");
 const grammar = require("./grammars/oscript.js");
 const grammarPrePemFix = require("./grammars/oscript_pre_pem_fix.js");
+const codec = require("./parse_result_codec.js");
 
 // built once: constructing a Grammar from the compiled rules on every parse took longer than parsing a short formula
 const grammars = {
 	post: nearley.Grammar.fromCompiled(grammar),
 	pre: nearley.Grammar.fromCompiled(grammarPrePemFix),
 };
+
+// Parse results of long formulas are also kept in the kv store: reviving a stored result is 30-50 times faster than parsing.
+// The in-memory cache below holds only 100 formulas, and a trigger can make getter calls into more AAs than that.
+// Shorter formulas are not stored, parsing them takes about as long as a read from disk.
+const MIN_STORED_FORMULA_LENGTH = 300;
+const STORE_PREFIX = 'pf\n'; // followed by version tag, \n, hash of the formula
+const STORE_VERSIONS_KEY = 'pfv';
+let parseStore = null;
+let storeTags = null;
+
+// A stored result is valid only for the exact code that produced it, so the key includes a hash of the compiled grammar and of everything else that shapes the tree.
+// Any change in the grammar, even a consensus-neutral one, makes the old results unreachable.
+function getStoreTag(grammar_file) {
+	const versions = [
+		codec.VERSION,
+		require('nearley/package.json').version,
+		require('decimal.js/package.json').version,
+		JSON.stringify([Decimal.precision, Decimal.rounding, Decimal.maxE, Decimal.minE, Decimal.toExpNeg, Decimal.toExpPos]),
+	];
+	const hash = crypto.createHash("sha256");
+	hash.update(versions.join('\n') + '\n', "utf8");
+	hash.update(fs.readFileSync(require.resolve(grammar_file)));
+	return hash.digest("base64").substring(0, 16);
+}
+
+// Called by full nodes with the kv store. Without it (light clients, tools that only validate formulas), only the in-memory cache is used.
+function setParseStore(kvstore) {
+	storeTags = { post: getStoreTag("./grammars/oscript.js"), pre: getStoreTag("./grammars/oscript_pre_pem_fix.js") };
+	parseStore = kvstore;
+	if (kvstore.isSecondary) // read-only
+		return;
+	const versions = storeTags.post + '\n' + storeTags.pre;
+	if (kvstore.getSync(STORE_VERSIONS_KEY) === versions)
+		return;
+	// the code has changed: remove the results stored by the other versions
+	const batch = kvstore.batch();
+	kvstore.createKeyStream({ gte: STORE_PREFIX, lt: STORE_PREFIX + '~' })
+		.on('data', key => {
+			const tag = key.substring(STORE_PREFIX.length, key.indexOf('\n', STORE_PREFIX.length));
+			if (tag !== storeTags.post && tag !== storeTags.pre)
+				batch.del(key);
+		})
+		.on('end', () => {
+			batch.put(STORE_VERSIONS_KEY, versions);
+			batch.write(err => {
+				if (err)
+					console.log("failed to remove old stored parse results: " + err);
+			});
+		})
+		.on('error', err => console.log("failed to list stored parse results: " + err));
+}
+
+function getStoreKey(formula, bPostPemCurvesFix) {
+	return STORE_PREFIX + (bPostPemCurvesFix ? storeTags.post : storeTags.pre) + '\n' + crypto.createHash("sha256").update(formula, "utf8").digest("base64");
+}
+
+function readStoredResults(key, formula) {
+	let stored;
+	try {
+		stored = parseStore.getSync(key);
+		if (stored === undefined)
+			return null;
+		return [codec.decode(stored, formula)];
+	}
+	catch (e) {
+		console.log("failed to read a stored parse result, will parse: " + e);
+		return null;
+	}
+}
+
+function storeResults(key, formula, results) {
+	if (parseStore.isSecondary || results.length !== 1)
+		return;
+	try {
+		// the codec throws if it finds anything it can't reproduce exactly, such formulas are just not stored
+		parseStore.putSync(key, codec.encode(results[0], formula));
+	}
+	catch (e) {
+		console.log("failed to store a parse result: " + e);
+	}
+}
 
 var cacheLimit = 100;
 // parse results differ between the grammars, so each has its own cache
@@ -26,13 +110,20 @@ function parseFormula(formula, bPostPemCurvesFix) {
 	let c = bPostPemCurvesFix ? caches.post : caches.pre;
 	if (c.results[formula])
 		return c.results[formula];
-	let parser = new nearley.Parser(bPostPemCurvesFix ? grammars.post : grammars.pre);
-	parser.feed(formula);
+	const store_key = (parseStore && formula.length >= MIN_STORED_FORMULA_LENGTH) ? getStoreKey(formula, bPostPemCurvesFix) : null;
+	let results = store_key ? readStoredResults(store_key, formula) : null;
+	if (!results) {
+		let parser = new nearley.Parser(bPostPemCurvesFix ? grammars.post : grammars.pre);
+		parser.feed(formula);
+		results = parser.results;
+		if (store_key)
+			storeResults(store_key, formula, results);
+	}
 	c.formulas.push(formula);
-	c.results[formula] = parser.results;
+	c.results[formula] = results;
 	if (c.formulas.length > cacheLimit)
 		delete c.results[c.formulas.shift()];
-	return parser.results;
+	return results;
 }
 
 // the precision is slightly less than that of IEEE754 double
@@ -149,6 +240,7 @@ function fixFormula(formula, address) {
 }
 
 exports.parseFormula = parseFormula;
+exports.setParseStore = setParseStore;
 
 exports.Decimal = Decimal;
 exports.objBaseAssetInfo = objBaseAssetInfo;

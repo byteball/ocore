@@ -14,6 +14,7 @@ var objectHash = require("./object_hash.js");
 var validation = require("./validation.js");
 var formulaParser = require('./formula/evaluation.js');
 var kvstore = require('./kvstore.js');
+require('./formula/common.js').setParseStore(kvstore); // keep parse results of long formulas in the kv store
 var eventBus = require('./event_bus.js');
 var mutex = require('./mutex.js');
 var writer = require('./writer.js');

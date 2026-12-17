@@ -191,6 +191,11 @@ module.exports = {
 			onValue(res);
 	},
 	
+	// returns undefined if the key is not found
+	getSync: key => bufferToString(db.getSync(key)),
+
+	putSync: (key, val) => db.putSync(key, val),
+
 	put: (key, val, cb) => {
 		db.put(key, val).then(
 			() => setImmediate(cb),
