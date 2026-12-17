@@ -166,6 +166,16 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			return setFatalError("unknown type of arr: "+(typeof arr), { arr }, false, cb);
 		}
 
+		// Count the ops that are actually executed, the same nodes that validation counts.
+		// Validation alone undercounts: a remote getter whose address is not known at definition time is charged by its declared max complexity, whatever its real number of ops.
+		// The counter lives on objValidationState, so all formulas of one response share it, and it is carried through getter calls.
+		if (bAA && bPostPemCurvesFix) {
+			const count_executed_ops = (objValidationState.count_executed_ops || 0) + 1;
+			objValidationState.count_executed_ops = count_executed_ops;
+			if (count_executed_ops > constants.MAX_EXECUTED_OPS_PER_AA_EVAL)
+				return setFatalError("too many executed ops", { arr }, false, cb);
+		}
+
 		if (arr.line !== undefined) {
 			astTrace.push({ line: arr.line });
 		}
@@ -3527,6 +3537,7 @@ function callGetter(conn, aa_address, getter, args, stateVars, objValidationStat
 						res = f;
 				}
 				objValidationState.count_signed_packages = objGetterValidationState.count_signed_packages;
+				objValidationState.count_executed_ops = objGetterValidationState.count_executed_ops;
 				cb(null, toOscriptType(res));
 			});
 		});

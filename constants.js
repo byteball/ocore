@@ -71,6 +71,7 @@ exports.MAX_OPS = process.env.MAX_OPS || 2000;
 exports.MAX_RESPONSES_PER_PRIMARY_TRIGGER = process.env.MAX_RESPONSES_PER_PRIMARY_TRIGGER || 10;
 exports.MAX_RESPONSE_VARS_LENGTH = 4000;
 exports.MAX_SIGNED_PACKAGES_PER_AA_EVAL = 3;
+exports.MAX_EXECUTED_OPS_PER_AA_EVAL = 10000; // ops actually executed while handling one trigger, including the ops of the called getters
 
 exports.MIN_BYTES_BOUNCE_FEE = process.env.MIN_BYTES_BOUNCE_FEE || 10000;
 exports.SYSTEM_VOTE_COUNT_FEE = 1e9;

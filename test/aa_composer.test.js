@@ -1390,6 +1390,87 @@ test.cb.serial('calling a remote function in a parameterized AA', t => {
 	});
 });
 
+test.cb.serial('executed ops are limited at run time, including the ops of remote getters', t => {
+	const trigger_address = "I2ADHGP4HL6J37NQAD73J7E5SKFIXJOT";
+
+	// about 1000 ops and complexity 0
+	let body = '';
+	for (let i = 0; i < 50; i++)
+		body += `$x${i} = ${'abs('.repeat(20)}1${')'.repeat(20)};\n`;
+	const remote_aa = ['autonomous agent', {
+		getters: `{
+			$g = () => {
+				${body}
+				$x0
+			};
+		}`,
+		messages: [
+			{
+				app: 'state',
+				state: `{
+				}`
+			}
+		]
+	}];
+	const remote_aa_address = objectHash.getChash160(remote_aa);
+
+	// the getter's address is not known at definition time, so each call is charged only 20 ops by validation
+	let calls = '';
+	for (let i = 0; i < 15; i++)
+		calls += `if (trigger.data.n > ${i}) $r${i} = trigger.data.aa#0.$g();\n`;
+	const aa = ['autonomous agent', {
+		init: `{
+			${calls}
+		}`,
+		messages: [
+			{
+				app: 'state',
+				state: `{
+					var['done'] = 1;
+				}`
+			}
+		]
+	}];
+	const aa_address = objectHash.getChash160(aa);
+	const clone = obj => JSON.parse(JSON.stringify(obj)); // a dry run replaces the formulas in the definition it is given
+
+	validateAA(remote_aa, async (err, res) => {
+		t.deepEqual(err, null);
+		await asyncAddAA(remote_aa);
+
+		validateAA(aa, async (err, res) => {
+			t.deepEqual(err, null);
+			t.true(res.count_ops < 1000);
+			await asyncAddAA(aa);
+
+			const few = { outputs: { base: 10000 }, data: { n: 5, aa: remote_aa_address }, address: trigger_address };
+			aa_composer.dryRunPrimaryAATrigger(few, aa_address, clone(aa), (arrResponses) => {
+				t.deepEqual(arrResponses.length, 1);
+				t.deepEqual(arrResponses[0].bounced, false);
+				t.deepEqual(arrResponses[0].updatedStateVars[aa_address].done.value, 1);
+
+				const many = { outputs: { base: 10000 }, data: { n: 15, aa: remote_aa_address }, address: trigger_address };
+				aa_composer.dryRunPrimaryAATrigger(many, aa_address, clone(aa), (arrResponses) => {
+					t.deepEqual(arrResponses.length, 1);
+					t.deepEqual(arrResponses[0].bounced, true);
+					t.regex(JSON.stringify(arrResponses[0].response.error), /too many executed ops/);
+
+					// not limited before the upgrade
+					const restoreFixMci = constants.pemCurvesFixMci;
+					constants.pemCurvesFixMci = 100000;
+					aa_composer.dryRunPrimaryAATrigger(many, aa_address, clone(aa), (arrResponses) => {
+						constants.pemCurvesFixMci = restoreFixMci;
+						t.deepEqual(arrResponses.length, 1);
+						t.deepEqual(arrResponses[0].bounced, false);
+						fixCache();
+						t.end();
+					});
+				});
+			});
+		});
+	});
+});
+
 test.cb.serial('calling a remote function in a parameterized AA with unknown base AA', t => {	
 	
 	var aa = ['autonomous agent', {
