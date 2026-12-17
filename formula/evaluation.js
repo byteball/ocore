@@ -1286,7 +1286,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						var scopeVarNames = Object.keys(locals);
 						if (args.indexOf(var_name) >= 0)
 							return setFatalError("arg name cannot be the same as func name in evaluation", { arr }, false, cb); // should never happen as already checked in validation
-						if (_.intersection(args, scopeVarNames).length > 0)
+						if (args.some(arg => hasOwnProperty(locals, arg))) // a lookup per arg, not an intersection with all names in scope: there can be ~1000 declarations
 							return setFatalError("some args of " + var_name + " would shadow some local vars", { arr }, false, cb);
 						assignField(locals, var_name, new Func(args, body, scopeVarNames, formula, xpath));
 						return cb(true);
@@ -3223,7 +3223,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			var args = func_expr[1];
 			var body = func_expr[2];
 			var scopeVarNames = Object.keys(locals);
-			if (_.intersection(args, scopeVarNames).length > 0)
+			if (args.some(arg => hasOwnProperty(locals, arg))) // a lookup per arg, not an intersection with all names in scope: there can be ~1000 declarations
 				return setFatalError("some args of anonymous function would shadow some local vars", { arr }, false, cb);
 			cb({ local: new Func(args, body, scopeVarNames, formula, xpath) });
 		}

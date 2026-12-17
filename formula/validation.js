@@ -1347,8 +1347,7 @@ exports.validate = function (opts, callback) {
 	}
 
 	function parseFunctionDeclaration(args, body, cb) {
-		var scopeVarNames = Object.keys(locals);
-		if (_.intersection(args, scopeVarNames).length > 0)
+		if (args.some(arg => hasOwnProperty(locals, arg)))
 			return cb("some args would shadow some local vars");
 		var count_args = args.length;
 		if (_.uniq(args).length !== count_args)
