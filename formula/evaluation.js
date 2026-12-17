@@ -18,7 +18,7 @@ var signed_message = require("../signed_message.js"); // which requires definiti
 var signature = require('../signature.js');
 const formatError = require("./error/errorFormatter");
 
-const { parseFormula, Decimal, objBaseAssetInfo, isFiniteDecimal, toDoubleRange, createDecimal, assignObject, assignField, isValidValue, getFormula, fixFormula, replaceNulls } = require('./common.js');
+const { parseFormula, Decimal, objBaseAssetInfo, isFiniteDecimal, toDoubleRange, createDecimal, assignField, isValidValue, getFormula, fixFormula, replaceNulls } = require('./common.js');
 
 var hasOwnProperty = ValidationUtils.hasOwnProperty;
 
@@ -60,12 +60,13 @@ function containsNonFiniteNumber(obj) {
 	return false;
 }
 
-function Func(args, body, scopeVarNames, formula, xpath) {
+// scope: the locals visible where the function was declared, captured once at declaration
+function Func(args, body, scope, formula, xpath) {
 	if (!Array.isArray(args))
 		throw Error("args is not an array");
 	this.args = args;
 	this.body = body;
-	this.scopeVarNames = scopeVarNames;
+	this.scope = scope;
 	if (formula) {
 		this.formula = formula;
 	}
@@ -80,7 +81,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 	var messages = opts.messages || [];
 	var trigger = opts.trigger || {};
 	var aa_params = opts.params || {};
-	var locals = opts.locals || {};
+	var locals = opts.locals || {}; // the current frame: inside a function, only its arguments and the locals created in its body
+	let parent_scope = null; // inside a function, the locals captured when it was declared; null at the top level
 	var stateVars = opts.stateVars || {};
 	var responseVars = opts.responseVars || {};
 	var bStateVarAssignmentAllowed = opts.bStateVarAssignmentAllowed;
@@ -1257,8 +1259,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						return cb(false);
 					if (typeof var_name !== 'string')
 						return setFatalError("local var name must be string, evaluated to " + stringifyForError(var_name) + ` (${typeof var_name})`, { arr }, false, cb);
-					var value = locals[var_name];
-					if (value === undefined || !hasOwnProperty(locals, var_name))
+					let value = getLocal(var_name);
+					if (value === undefined)
 						return cb(false);
 					if (value instanceof Func)
 						return setFatalError("trying to access function " + var_name + " without calling it", { arr }, false, cb);
@@ -1278,12 +1280,12 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						return cb(false);
 					if (typeof var_name !== 'string')
 						return setFatalError("assignment: local var name must be string, " + var_name_or_expr + " evaluated to " + stringifyForError(var_name) + ` (${typeof var_name})`, { arr, target: var_name_or_expr, var_name }, false, cb);
-					if (hasOwnProperty(locals, var_name)) {
+					if (hasLocal(var_name)) {
 						if (!selectors)
-							return setFatalError("reassignment to " + var_name + ", old value " + locals[var_name], { arr }, false, cb);
-						if (!(locals[var_name] instanceof wrappedObject))
+							return setFatalError("reassignment to " + var_name + ", old value " + getLocal(var_name), { arr }, false, cb);
+						if (!(getLocal(var_name) instanceof wrappedObject))
 							return setFatalError("variable " + var_name + " is not an object", { arr }, false, cb);
-						if (locals[var_name].frozen)
+						if (getLocal(var_name).frozen)
 							return setFatalError("variable " + var_name + " is frozen", { arr }, false, cb);
 					}
 					else if (selectors)
@@ -1293,12 +1295,12 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							return setFatalError("only top level functions are supported", { arr }, false, cb);
 						var args = rhs[1];
 						var body = rhs[2];
-						var scopeVarNames = Object.keys(locals);
+						const scope = captureScope();
 						if (args.indexOf(var_name) >= 0)
 							return setFatalError("arg name cannot be the same as func name in evaluation", { arr }, false, cb); // should never happen as already checked in validation
-						if (args.some(arg => hasOwnProperty(locals, arg))) // a lookup per arg, not an intersection with all names in scope: there can be ~1000 declarations
+						if (args.some(arg => hasLocal(arg))) // a lookup per arg, not an intersection with all names in scope: there can be ~1000 declarations
 							return setFatalError("some args of " + var_name + " would shadow some local vars", { arr }, false, cb);
-						assignField(locals, var_name, new Func(args, body, scopeVarNames, formula, xpath));
+						assignField(locals, var_name, new Func(args, body, scope, formula, xpath));
 						return cb(true);
 					}
 					evaluate(rhs, function (res) {
@@ -1308,10 +1310,10 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							return setFatalError("evaluation of rhs " + rhs + " in local var assignment failed: " + JSON.stringify(res), { arr }, false, cb);
 						if (Decimal.isDecimal(res))
 							res = toDoubleRange(res);
-						if (hasOwnProperty(locals, var_name)) { // mutating an object
+						if (hasLocal(var_name)) { // mutating an object
 							if (!selectors)
 								return setFatalError("reassignment to " + var_name + " after evaluation", { arr }, false, cb);
-							if (!(locals[var_name] instanceof wrappedObject))
+							if (!(getLocal(var_name) instanceof wrappedObject))
 								return setFatalError("variable " + var_name + " is not an object (again)", { arr }, false, cb);
 							if (Decimal.isDecimal(res))
 								res = res.toNumber();
@@ -1324,12 +1326,12 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								if (fatal_error)
 									return cb(false);
 								try {
-									assignByPath(locals[var_name].obj, arrKeys, res);
-									if (isTooBigObj(locals[var_name].obj))
+									assignByPath(getLocal(var_name).obj, arrKeys, res);
+									if (isTooBigObj(getLocal(var_name).obj))
 										return setFatalError("mutated object is too big", { arr }, false, cb);
 									if (bPostPemCurvesFix) { // the var might be an alias to a sub-object of a bigger tree
-										const top = getTopOfTree(locals[var_name].obj);
-										if (top === null || top !== locals[var_name].obj && isTooBigObj(top))
+										const top = getTopOfTree(getLocal(var_name).obj);
+										if (top === null || top !== getLocal(var_name).obj && isTooBigObj(top))
 											return setFatalError("tree of the mutated object is too big", { arr }, false, cb);
 									}
 								}
@@ -2346,12 +2348,12 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 				evaluate(var_name_expr, function (var_name) {
 					if (fatal_error)
 						return cb(false);
-					if (!hasOwnProperty(locals, var_name))
+					if (!hasLocal(var_name))
 						return setFatalError("no such variable: " + var_name, { arr }, false, cb);
-					if (locals[var_name] instanceof Func)
+					if (getLocal(var_name) instanceof Func)
 						return setFatalError("functions cannot be frozen: " + var_name, { arr }, false, cb);
-					if (locals[var_name] instanceof wrappedObject)
-						locals[var_name].frozen = true;
+					if (getLocal(var_name) instanceof wrappedObject)
+						getLocal(var_name).frozen = true;
 					else
 						console.log("skipping freeze of a scalar: " + var_name);
 					cb(true);
@@ -2365,13 +2367,13 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 				evaluate(var_name_expr, function (var_name) {
 					if (fatal_error)
 						return cb(false);
-					if (!hasOwnProperty(locals, var_name))
+					if (!hasLocal(var_name))
 						return setFatalError("no such variable: " + var_name, { arr }, false, cb);
-					if (!(locals[var_name] instanceof wrappedObject))
+					if (!(getLocal(var_name) instanceof wrappedObject))
 						return setFatalError("trying to delete a key from a non-object", { arr }, false, cb);
-					if (locals[var_name].frozen)
+					if (getLocal(var_name).frozen)
 						return setFatalError("variable " + var_name + " is frozen", { arr }, false, cb);
-					selectSubobject(locals[var_name], selectors, arr, function (res) {
+					selectSubobject(getLocal(var_name), selectors, arr, function (res) {
 						if (fatal_error)
 							return cb(false);
 						if (!(res instanceof wrappedObject))
@@ -2636,7 +2638,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			case 'func_call':
 				var func_name = arr[1];
 				var arrExpressions = arr[2];
-				var func = locals[func_name];
+				const func = getLocal(func_name);
 				if (!func)
 					return setFatalError("no such function: " + func_name, { arr }, false, cb);
 				if (!(func instanceof Func))
@@ -3179,6 +3181,26 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 		);
 	}
 
+	// Lookups of locals. Variable names can be computed and can be any string (e.g. __proto__, constructor),
+	// so both levels are checked for own properties only, never with `in` or a bare read
+	function hasLocal(name) {
+		return hasOwnProperty(locals, name) || parent_scope !== null && hasOwnProperty(parent_scope, name);
+	}
+
+	function getLocal(name) {
+		if (hasOwnProperty(locals, name))
+			return locals[name];
+		if (parent_scope !== null && hasOwnProperty(parent_scope, name))
+			return parent_scope[name];
+		return undefined;
+	}
+
+	// All locals visible now, as a new flat object. Locals cannot be reassigned, so this stays valid for the lifetime of a function declared here.
+	// Spread defines own properties, a local named __proto__ is copied like any other
+	function captureScope() {
+		return parent_scope === null ? { ...locals } : { ...parent_scope, ...locals };
+	}
+
 	function callFunction(func, args, func_name, callInfo, cb) {
 		const frameAA = callInfo && callInfo.aa ? callInfo.aa : address;
 		const call_line = callInfo ? callInfo.call_line : undefined;
@@ -3194,29 +3216,29 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 		});
 		if (early_return !== undefined)
 			throw Error("function called after a return");
-		var func_locals = {};
-		// set a subset of locals that were present in the declaration scope
-		func.scopeVarNames.forEach(name => {
-			assignField(func_locals, name, locals[name]);
-		});
-		// set the arguments as locals too
+		// the body runs in a new frame that holds only the arguments and the locals created in the body.
+		// The locals of the declaration scope are not copied, they are looked up in func.scope
+		const func_locals = {};
 		for (var i = 0; i < func.args.length; i++){
 			var arg_name = func.args[i];
 			var value = args[i];
 			if (value === undefined) // no argument passed
 				value = false;
-			if (hasOwnProperty(func_locals, arg_name))
+			if (hasOwnProperty(func.scope, arg_name) || hasOwnProperty(func_locals, arg_name))
 				return setFatalError("argument " + arg_name + " would shadow a local var", { arr: [] }, false, cb);
 			assignField(func_locals, arg_name, toOscriptType(value));
 		}
-		const saved_locals = { ...locals };
-		assignObject(locals, func_locals);
+		const saved_locals = locals;
+		const saved_parent_scope = parent_scope;
+		locals = func_locals;
+		parent_scope = func.scope;
 		// bStateVarAssignmentAllowed is inherited, bStatementsOnly is ignored in functions
 		evaluate(func.body, res => {
 			if (early_return !== undefined)
 				res = early_return;
 			// restore
-			assignObject(locals, saved_locals);
+			locals = saved_locals;
+			parent_scope = saved_parent_scope;
 			early_return = undefined;
 
 			if (fatal_error)
@@ -3232,14 +3254,14 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 		if (func_expr[0] === 'func_declaration') { // anonymous function
 			var args = func_expr[1];
 			var body = func_expr[2];
-			var scopeVarNames = Object.keys(locals);
-			if (args.some(arg => hasOwnProperty(locals, arg))) // a lookup per arg, not an intersection with all names in scope: there can be ~1000 declarations
+			const scope = captureScope();
+			if (args.some(arg => hasLocal(arg))) // a lookup per arg, not an intersection with all names in scope: there can be ~1000 declarations
 				return setFatalError("some args of anonymous function would shadow some local vars", { arr }, false, cb);
-			cb({ local: new Func(args, body, scopeVarNames, formula, xpath) });
+			cb({ local: new Func(args, body, scope, formula, xpath) });
 		}
 		else if (func_expr[0] === 'local_var') {
 			var var_name = func_expr[1];
-			var func = locals[var_name];
+			const func = getLocal(var_name);
 			if (!(func instanceof Func))
 				return setFatalError("not a func: " + var_name, { arr }, false, cb);
 			cb({ local: func });
