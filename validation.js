@@ -268,6 +268,9 @@ function validate(objJoint, callbacks, external_conn) {
 			const payloadSize = objectLength.getTotalPayloadSize(objUnit);
 			if (payloadSize !== objUnit.payload_commission)
 				return callbacks.ifJointError("wrong payload commission, unit " + objUnit.unit + ", expected " + payloadSize);
+			// a negative data_length in a temp_data message (rejected later in validateMessages) can bring the size down to 0 or below
+			if (payloadSize <= 0)
+				return callbacks.ifJointError("payload commission must be positive, found " + payloadSize);
 		}
 		catch (e) {
 			return callbacks.ifJointError("failed to calculate payload commission: " + e);

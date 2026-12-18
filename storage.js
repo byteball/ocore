@@ -1190,7 +1190,8 @@ function getOversizeFee(objUnitOrSize, mci, bAA) {
 	if (typeof objUnitOrSize === "number")
 		size = objUnitOrSize; // must be already without temp data fee
 	else if (typeof objUnitOrSize === "object") {
-		if (!objUnitOrSize.headers_commission || !objUnitOrSize.payload_commission)
+		// check the type, not truthiness: this is called while validating units received from peers, and 0 must not throw
+		if (typeof objUnitOrSize.headers_commission !== "number" || typeof objUnitOrSize.payload_commission !== "number")
 			throw Error("no headers or payload commission in unit");
 		// AA-generated units pay the oversize fee based on the unit size excluding its payment messages to avoid swelling the fee while spending dust outputs
 		const payload_commission = (bAA && mci >= constants.pemCurvesFixMci)
