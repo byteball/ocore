@@ -1317,10 +1317,13 @@ exports.validate = function (opts, callback) {
 					throw Error("statements is not an array");
 				if (arrStatements.length > 1000 && (mci >= constants.pemCurvesFixMci || require('../storage.js').getMinRetrievableMci() >= constants.pemCurvesFixMci))
 					return cb("too many statements");
+				// Literals are stored raw in the AST, so a result expression that is a literal false or '' is falsy but present.
+				// Before the fix it was taken for a missing one
+				const bHasResultExpr = bPostPemCurvesFix ? expr !== null : !!expr;
 				if (bTopLevel) {
-					if (bStatementsOnly && expr)
+					if (bStatementsOnly && bHasResultExpr)
 						return cb('should be statements only');
-					if (!bStatementsOnly && !expr)
+					if (!bStatementsOnly && !bHasResultExpr)
 						return cb('result missing');
 				}
 				async.eachSeries(
@@ -1335,7 +1338,7 @@ exports.validate = function (opts, callback) {
 					function (err) {
 						if (err)
 							return cb(err);
-						expr ? evaluate(expr, cb) : cb();
+						bHasResultExpr ? evaluate(expr, cb) : cb();
 					}
 				);
 				break;

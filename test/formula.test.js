@@ -6985,3 +6985,79 @@ test.serial.cb('json_stringify of a too deep object is not checked before pemCur
 		});
 	});
 });
+
+// A result expression that is a literal false or '' is stored raw in the AST and used to be taken for a missing one
+
+function evalAroundResultExprFix(formula, bPostFix, bStatementsOnly) {
+	const restoreFixMci = constants.pemCurvesFixMci;
+	constants.pemCurvesFixMci = bPostFix ? 0 : 100000;
+	const restore = () => constants.pemCurvesFixMci = restoreFixMci;
+	return new Promise(resolve => {
+		const vopts = { formula, complexity: 1, count_ops: 0, bAA: true, bStatementsOnly, mci: 1000, readGetterProps, locals: {} };
+		formulaParser.validate(vopts, vres => {
+			if (vres.error) {
+				restore();
+				return resolve({ validation_error: vres.error });
+			}
+			const opts = { conn: db, formula, trigger: {}, bStatementsOnly, objValidationState: _.clone(objValidationState), address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' };
+			formulaParser.evaluate(opts, [], '', (err, res) => {
+				restore();
+				resolve(err ? { error: err.formattedError ? err.formattedError.message : String(err) } : { res });
+			});
+		});
+	});
+}
+
+const falsyResultExprs = [
+	// formula, result after the fix, result before the fix
+	["$f = () => { $a = 1; false }; $f()", { res: false }, { res: true }],
+	["$f = () => { false }; $f()", { res: false }, { res: true }],
+	["$f = () => { '' }; $f() || '|'", { res: '|' }, { res: 'true|' }],
+	["$f = ($x) => { if ($x) return 'early'; false }; $f(0)", { res: false }, { res: true }],
+	["$a = 1; false", { res: false }, { validation_error: 'result missing' }],
+	["false", { res: false }, { validation_error: 'result missing' }],
+	["''", { res: '' }, { validation_error: 'result missing' }],
+];
+
+const unaffectedResultExprs = [
+	["$f = () => false; $f()", { res: false }],
+	["$f = () => { return false; }; $f()", { res: false }],
+	["$f = () => { $a = false; $a }; $f()", { res: false }],
+	["$f = () => { 0 }; $f()", { res: 0 }],
+	["$f = () => { $a = 1; }; $f()", { res: true }],
+	["$f = () => { true }; $f()", { res: true }],
+	["$f = () => { 'x' }; $f()", { res: 'x' }],
+];
+
+[true, false].forEach(bPostFix => {
+	const when = bPostFix ? 'after pemCurvesFixMci' : 'before pemCurvesFixMci';
+
+	falsyResultExprs.forEach(([formula, post, pre]) => {
+		test.serial('falsy literal as the result expression ' + when + ': ' + formula, async t => {
+			t.deepEqual(await evalAroundResultExprFix(formula, bPostFix, false), bPostFix ? post : pre);
+		});
+	});
+
+	unaffectedResultExprs.forEach(([formula, expected]) => {
+		test.serial('result expression not affected by the fix ' + when + ': ' + formula, async t => {
+			t.deepEqual(await evalAroundResultExprFix(formula, bPostFix, false), expected);
+		});
+	});
+});
+
+test.serial('statements-only formula with a trailing falsy literal is accepted before pemCurvesFixMci and rejected after', async t => {
+	t.deepEqual(await evalAroundResultExprFix("$a = 1; false", false, true), { res: true });
+	t.deepEqual(await evalAroundResultExprFix("$a = 1; ''", false, true), { res: true });
+	t.deepEqual(await evalAroundResultExprFix("$a = 1; false", true, true), { validation_error: 'should be statements only' });
+	t.deepEqual(await evalAroundResultExprFix("$a = 1; ''", true, true), { validation_error: 'should be statements only' });
+});
+
+test.serial.cb('statements-only formula validated before pemCurvesFixMci still ignores a trailing falsy literal when evaluated after', t => {
+	// evaluate without validating: the agent was defined before the fix and is triggered after it
+	const opts = { conn: db, formula: "$a = 1; false", trigger: {}, bStatementsOnly: true, objValidationState: _.clone(objValidationState), address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' };
+	formulaParser.evaluate(opts, [], '', (err, res) => {
+		t.falsy(err);
+		t.is(res, true);
+		t.end();
+	});
+});

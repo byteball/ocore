@@ -2813,10 +2813,16 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			case 'main':
 				var arrStatements = arr[1];
 				var expr = arr[2];
+				// Literals are stored raw in the AST, so a result expression that is a literal false or '' is falsy but present.
+				// Before the fix it was taken for a missing one
+				const bHasResultExpr = bPostPemCurvesFix ? expr !== null : !!expr;
+				// In a statements-only formula, validation used to accept a trailing false or '' and it was ignored here.
+				// It stays ignored for the agents that already have it, validation rejects it in new ones
+				const bStatementsOnlyFormula = bTopLevel && bStatementsOnly;
 				if (bTopLevel) {
 					if (bStatementsOnly && expr)
 						return setFatalError("expected statements only", { arr }, false, cb);
-					if (!bStatementsOnly && !expr)
+					if (!bStatementsOnly && !bHasResultExpr)
 						return setFatalError("return value missing", { arr }, false, cb);
 				}
 				async.eachSeries(
@@ -2836,7 +2842,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						if (err)
 							return setFatalError("statements failed: " + err, { arr }, false, cb);
 					//	console.log('--- expr', expr)
-						expr ? evaluate(expr, cb) : cb(true);
+						(bHasResultExpr && !bStatementsOnlyFormula) ? evaluate(expr, cb) : cb(true);
 					}
 				);
 				break;
