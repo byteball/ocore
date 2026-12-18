@@ -98,8 +98,8 @@ function storeResults(key, formula, results) {
 var cacheLimit = 100;
 // parse results differ between the grammars, so each has its own cache
 let caches = {
-	post: { formulas: [], results: {} },
-	pre: { formulas: [], results: {} },
+	post: { formulas: [], results: new Map() },
+	pre: { formulas: [], results: new Map() },
 };
 
 // Before pemCurvesFixMci, formulas must be parsed with the old grammar exactly as before the fix: old units get re-validated by new nodes.
@@ -108,8 +108,10 @@ function parseFormula(formula, bPostPemCurvesFix) {
 	if (typeof formula !== 'string')
 		throw Error("formula is not a string");
 	let c = bPostPemCurvesFix ? caches.post : caches.pre;
-	if (c.results[formula])
-		return c.results[formula];
+	// a Map, not an object: the formula can be any string, e.g. constructor or __proto__
+	const cached_results = c.results.get(formula);
+	if (cached_results)
+		return cached_results;
 	const store_key = (parseStore && formula.length >= MIN_STORED_FORMULA_LENGTH) ? getStoreKey(formula, bPostPemCurvesFix) : null;
 	let results = store_key ? readStoredResults(store_key, formula) : null;
 	if (!results) {
@@ -120,9 +122,9 @@ function parseFormula(formula, bPostPemCurvesFix) {
 			storeResults(store_key, formula, results);
 	}
 	c.formulas.push(formula);
-	c.results[formula] = results;
+	c.results.set(formula, results);
 	if (c.formulas.length > cacheLimit)
-		delete c.results[c.formulas.shift()];
+		c.results.delete(c.formulas.shift());
 	return results;
 }
 
