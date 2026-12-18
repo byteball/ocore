@@ -3470,9 +3470,12 @@ function asciiToLower(str) {
 function callGetter(conn, aa_address, getter, args, stateVars, objValidationState, astTrace, xpath, callerInfo, cb) {
 	var i = 0;
 	var locals = {};
+	// Before the fix, a name was skipped only if its value was truthy, so a top-level local of the getters formula
+	// named argN and equal to false or '' was taken for a free name and overwritten with the argument
+	const bSkipAllTakenArgNames = (objValidationState.last_ball_mci >= constants.pemCurvesFixMci);
 	function getNextArgName() {
 		i++;
-		while (locals['arg' + i])
+		while (bSkipAllTakenArgNames ? hasOwnProperty(locals, 'arg' + i) : locals['arg' + i])
 			i++;
 		return 'arg' + i;
 	}
@@ -3532,7 +3535,18 @@ function callGetter(conn, aa_address, getter, args, stateVars, objValidationStat
 			args.forEach(arg => {
 				var arg_name = getNextArgName();
 				argNames.push('$' + arg_name);
-				assignField(locals, arg_name, toOscriptType(arg));
+				const value = toOscriptType(arg);
+				const bOverwritten = hasOwnProperty(locals, arg_name); // possible only before the fix
+				assignField(locals, arg_name, value);
+				// Functions capture their scope at declaration, while before the fix they read it at call time and saw the new value.
+				// Keep it so for the functions that captured the overwritten name
+				if (bOverwritten) {
+					for (const name of Object.keys(locals)) {
+						const local = locals[name];
+						if (local instanceof Func && hasOwnProperty(local.scope, arg_name))
+							assignField(local.scope, arg_name, value);
+					}
+				}
 			});
 			var call_formula = '$' + getter + '(' + argNames.join(', ') + ')';
 			var call_opts = {

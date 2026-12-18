@@ -2130,3 +2130,64 @@ test.cb.serial('cases in payload with falsy value', t => {
 		});
 	});
 });
+
+test.cb.serial('getter argument names vs a falsy local named argN in the getters formula', t => {
+	const trigger = { outputs: { base: 40000 }, data: {}, address: "I2ADHGP4HL6J37NQAD73J7E5SKFIXJOT" };
+
+	// arguments of a remote getter call are passed in locals named arg1, arg2, ...
+	const remote_aa = ['autonomous agent', {
+		bounce_fees: { base: 10000 },
+		getters: `{
+			$arg1 = false;
+			$f = ($x) => $arg1 ? 'arg1 overwritten, x=' || $x : 'arg1 intact, x=' || $x;
+		}`,
+		messages: [{ app: 'payment', payload: { asset: 'base', outputs: [{ address: "{trigger.address}", amount: "{trigger.output[[asset=base]] - 2000}" }] } }]
+	}];
+	const remote_aa_address = objectHash.getChash160(remote_aa);
+
+	const aa = ['autonomous agent', {
+		init: `{ $r = ${remote_aa_address}.$f(7); }`,
+		messages: [
+			{ app: 'data', payload: { r: "{$r}" } },
+			{ app: 'state', state: `{ var['r'] = $r; }` }
+		]
+	}];
+	const aa_address = objectHash.getChash160(aa);
+
+	// the definition is modified while composing the response, pass a copy to each run
+	const run = () => new Promise(resolve => aa_composer.dryRunPrimaryAATrigger(trigger, aa_address, _.cloneDeep(aa), arrResponses => {
+		t.deepEqual(arrResponses.length, 1);
+		t.deepEqual(arrResponses[0].bounced, false);
+		const r = arrResponses[0].objResponseUnit.messages.find(message => message.app === 'data').payload.r;
+		t.deepEqual(arrResponses[0].updatedStateVars[aa_address].r.value, r);
+		fixCache();
+		t.deepEqual(storage.assocUnstableUnits, old_cache.assocUnstableUnits);
+		resolve({ r, response_unit: arrResponses[0].response_unit });
+	}));
+
+	validateAA(remote_aa, async err => {
+		t.deepEqual(err, null);
+		await asyncAddAA(remote_aa); // the getter has to be known before the caller is validated
+		validateAA(aa, async err => {
+			t.deepEqual(err, null);
+			await asyncAddAA(aa);
+			const fix_mci = constants.pemCurvesFixMci;
+			try {
+				// after the fix, the taken name is skipped and the argument goes to arg2
+				t.deepEqual(fix_mci, 0);
+				const after = await run();
+				t.deepEqual(after.r, 'arg1 intact, x=7');
+
+				// before the fix, $arg1 is overwritten with the argument and the getter sees the new value
+				constants.pemCurvesFixMci = Infinity;
+				const before = await run();
+				t.deepEqual(before.r, 'arg1 overwritten, x=7');
+				t.notDeepEqual(before.response_unit, after.response_unit);
+			}
+			finally {
+				constants.pemCurvesFixMci = fix_mci;
+			}
+			t.end();
+		});
+	});
+});
