@@ -246,6 +246,10 @@ exports.validate = function (opts, callback) {
 
 	var parser = {};
 	const bPostPemCurvesFix = mci >= constants.pemCurvesFixMci || require('../storage.js').getMinRetrievableMci() >= constants.pemCurvesFixMci;
+
+	// Whether an optional argument was given. An omitted one is null (or missing) in the AST, while literals are stored raw,
+	// so a literal false or '' is falsy but present. Before the fix it was taken for an omitted one
+	const isArgGiven = expr => bPostPemCurvesFix ? (expr !== null && expr !== undefined) : !!expr;
 	try {
 		parser.results = parseFormula(formula, bPostPemCurvesFix);
 	} catch (e) {
@@ -1078,7 +1082,7 @@ exports.validate = function (opts, callback) {
 					evaluate(start, function (err) {
 						if (err)
 							return cb(err);
-						length ? evaluate(length, cb) : cb();
+						isArgGiven(length) ? evaluate(length, cb) : cb();
 					});
 				});
 				break;
@@ -1110,7 +1114,7 @@ exports.validate = function (opts, callback) {
 				evaluate(p1, function (err) {
 					if (err)
 						return cb(err);
-					if (!limit)
+					if (!isArgGiven(limit))
 						return evaluate(separator, cb);
 					evaluate(separator, function (err) {
 						if (err)
@@ -1125,7 +1129,7 @@ exports.validate = function (opts, callback) {
 				var format = arr[2];
 				if (typeof ts === 'string')
 					return cb("timestamp cannot be string");
-				if (format) {
+				if (isArgGiven(format)) {
 					if (typeof format === 'boolean' || Decimal.isDecimal(format))
 						return cb("format must be string");
 					if (typeof format === 'string' && format !== 'date' && format !== 'time' && format !== 'datetime')
@@ -1134,7 +1138,7 @@ exports.validate = function (opts, callback) {
 				evaluate(ts, function (err) {
 					if (err)
 						return cb(err);
-					format ? evaluate(format, cb) : cb();
+					isArgGiven(format) ? evaluate(format, cb) : cb();
 				});
 				break;
 

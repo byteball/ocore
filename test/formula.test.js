@@ -7061,3 +7061,46 @@ test.serial.cb('statements-only formula validated before pemCurvesFixMci still i
 		t.end();
 	});
 });
+
+// An optional argument that is a literal false or '' used to be taken for an omitted one
+
+const falsyOptionalArgs = [
+	// formula, result after the fix, result before the fix
+	["substring('abc', 1, false) || '|'", { res: '|' }, { res: 'bc|' }],
+	["substring('abc', 1, '')", { error: 'length in substring cannot be a string' }, { res: 'bc' }],
+	["json_stringify(split('a,b,c', ',', false))", { error: 'bad type of limit: false' }, { res: '["a","b","c"]' }],
+	["json_stringify(split('a,b,c', ',', ''))", { error: 'not a number: ' }, { res: '["a","b","c"]' }],
+	["timestamp_to_string(1700000000, false)", { validation_error: 'format must be string' }, { res: '2023-11-14T22:13:20Z' }],
+	["timestamp_to_string(1700000000, '')", { validation_error: 'format must be date or time or datetime' }, { res: '2023-11-14T22:13:20Z' }],
+];
+
+const unaffectedOptionalArgs = [
+	["substring('abc', 1)", { res: 'bc' }],
+	["substring('abc', 1, 1)", { res: 'b' }],
+	["substring('abc', 1, 0) || '|'", { res: '|' }],
+	["$n = false; substring('abc', 1, $n) || '|'", { res: '|' }],
+	["json_stringify(split('a,b,c', ','))", { res: '["a","b","c"]' }],
+	["json_stringify(split('a,b,c', ',', 2))", { res: '["a","b"]' }],
+	["json_stringify(split('a,b,c', ',', 0))", { res: '[]' }],
+	["$n = false; json_stringify(split('a,b,c', ',', $n))", { error: 'bad type of limit: false' }],
+	["join(['a', 'b'], '-')", { res: 'a-b' }],
+	["timestamp_to_string(1700000000)", { res: '2023-11-14T22:13:20Z' }],
+	["timestamp_to_string(1700000000, 'date')", { res: '2023-11-14' }],
+	["$fmt = ''; timestamp_to_string(1700000000, $fmt)", { error: 'format in timestamp_to_string must be date or time or datetime' }],
+];
+
+[true, false].forEach(bPostFix => {
+	const when = bPostFix ? 'after pemCurvesFixMci' : 'before pemCurvesFixMci';
+
+	falsyOptionalArgs.forEach(([formula, post, pre]) => {
+		test.serial('falsy literal as an optional argument ' + when + ': ' + formula, async t => {
+			t.deepEqual(await evalAroundResultExprFix(formula, bPostFix, false), bPostFix ? post : pre);
+		});
+	});
+
+	unaffectedOptionalArgs.forEach(([formula, expected]) => {
+		test.serial('optional argument not affected by the fix ' + when + ': ' + formula, async t => {
+			t.deepEqual(await evalAroundResultExprFix(formula, bPostFix, false), expected);
+		});
+	});
+});

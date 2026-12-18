@@ -122,6 +122,10 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 
 	const bPostPemCurvesFix = mci >= constants.pemCurvesFixMci || !bAA && storage.getMinRetrievableMci() >= constants.pemCurvesFixMci;
 
+	// Whether an optional argument was given. An omitted one is null (or missing) in the AST, while literals are stored raw,
+	// so a literal false or '' is falsy but present. Before the fix it was taken for an omitted one
+	const isArgGiven = expr => bPostPemCurvesFix ? (expr !== null && expr !== undefined) : !!expr;
+
 	var parser = {};
 	try {
 		parser.results = parseFormula(formula, bPostPemCurvesFix);
@@ -2140,7 +2144,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							throw Error("unknown type of start in substring: " + start);
 						if (!ValidationUtils.isInteger(start))
 							return setFatalError("start index must be integer: " + start, { arr }, false, cb);
-						if (!length_expr)
+						if (!isArgGiven(length_expr))
 							return cb(str.substr(start));
 						evaluate(length_expr, function (length) {
 							if (fatal_error)
@@ -2220,7 +2224,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							if (res instanceof wrappedObject)
 								res = true;
 							res = res.toString();
-							if (!limit_expr)
+							if (!isArgGiven(limit_expr))
 								return cb(new wrappedObject(res.split(separator)));
 							evaluate(limit_expr, function (limit) {
 								if (fatal_error)
@@ -2550,7 +2554,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					
 			case 'timestamp_to_string':
 				var ts_expr = arr[1];
-				var format_expr = arr[2] || 'datetime';
+				var format_expr = isArgGiven(arr[2]) ? arr[2] : 'datetime';
 				evaluate(ts_expr, function (ts) {
 					if (fatal_error)
 						return cb(false);
