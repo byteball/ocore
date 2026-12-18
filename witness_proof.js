@@ -234,8 +234,10 @@ function processWitnessProof(arrUnstableMcJoints, arrWitnessChangeAndDefinitionJ
 		return handleResult("witness proof error: " + e.toString());
 	}
 
-	var assocDefinitions = {}; // keyed by definition chash
-	var assocDefinitionChashes = {}; // keyed by address
+	// No prototype: the keys include author addresses and definition chashes taken from the peer-supplied joints before they are validated,
+	// and a key like __proto__ must not be found on Object.prototype
+	var assocDefinitions = Object.create(null); // keyed by definition chash
+	var assocDefinitionChashes = Object.create(null); // keyed by address
 
 	// checks signatures and updates definitions
 	function validateUnit(objUnit, bRequireDefinitionOrChange, cb2){
