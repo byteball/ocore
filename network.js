@@ -24,7 +24,7 @@ var catchup = require('./catchup.js');
 var privatePayment = require('./private_payment.js');
 var objectHash = require('./object_hash.js');
 var objectLength = require('./object_length.js');
-const { isTooDeeplyNestedOrHasTooManyNodes, sortObject } = require("./string_utils.js");
+const { isTooDeeplyNestedOrHasTooManyNodes, sortObject, isObjectWellFormed } = require("./string_utils.js");
 var ecdsaSig = require('./signature.js');
 var eventBus = require('./event_bus.js');
 var light = require('./light.js');
@@ -4042,6 +4042,9 @@ function handleRequest(ws, tag, command, params){
 				return sendErrorResponse(ws, tag, "address not valid");
 			if (!ValidationUtils.isNonemptyString(params.getter))
 				return sendErrorResponse(ws, tag, "no getter");
+			// JSON escapes like \ud800 in the request become lone surrogates, which the strings in units can't have
+			if (!isObjectWellFormed(params.getter) || 'args' in params && !isObjectWellFormed(params.args))
+				return sendErrorResponse(ws, tag, "getter or args are not well-formed");
 			if ('args' in params) {
 				if (!Array.isArray(params.args))
 					return sendErrorResponse(ws, tag, "args must be array");
