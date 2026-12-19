@@ -1998,6 +1998,9 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					}
 					if (typeof json === 'object' && isTooBigObj(json))
 						return setFatalError("json_parse result is too big", { arr }, false, cb);
+					// an escape like \ud800 or \u0000 in a valid json text becomes a lone surrogate or a null char, which the strings in units can't have
+					if (bPostPemCurvesFix && !string_utils.isObjectWellFormed(json))
+						return setFatalError("json_parse result has a string with a lone surrogate or a null char", { arr }, false, cb);
 					json = replaceNulls(json);
 					if (containsNonFiniteNumber(json))
 						return setFatalError("json_parse result contains non-finite number", { arr }, false, cb);
@@ -2118,6 +2121,10 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 				var str_expr = arr[1];
 				var start_expr = arr[2];
 				var length_expr = arr[3];
+				// the positions are in UTF-16 code units, and a surrogate pair can be cut in half
+				const returnSubstring = sub => (bPostPemCurvesFix && !sub.isWellFormed())
+					? setFatalError("substring is not well-formed, it has a half of a surrogate pair", { arr }, false, cb)
+					: cb(sub);
 				evaluate(str_expr, function (str) {
 					if (fatal_error)
 						return cb(false);
@@ -2145,7 +2152,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						if (!ValidationUtils.isInteger(start))
 							return setFatalError("start index must be integer: " + start, { arr }, false, cb);
 						if (!isArgGiven(length_expr))
-							return cb(str.substr(start));
+							return returnSubstring(str.substr(start));
 						evaluate(length_expr, function (length) {
 							if (fatal_error)
 								return cb(false);
@@ -2166,7 +2173,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								throw Error("unknown type of length in substring: " + length);
 							if (!ValidationUtils.isInteger(length))
 								return setFatalError("length must be integer: " + length, { arr }, false, cb);
-							cb(str.substr(start, length));
+							returnSubstring(str.substr(start, length));
 						});
 					});
 				});
@@ -2198,7 +2205,12 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							const new_length = str.length + Math.max(parts.length - 1, 0) * (replacement.length - search_str.length);
 							if (new_length > constants.MAX_AA_STRING_LENGTH)
 								return setFatalError("the string after replace would be too long: " + new_length, { arr }, false, cb);
-							cb(parts.join(replacement));
+							const replaced = parts.join(replacement);
+							// an empty search string inserts the replacement between every two UTF-16 code units, including the halves of a surrogate pair.
+							// A non-empty well-formed one can match only at character boundaries, while a lone surrogate can match a half of a pair
+							if (bPostPemCurvesFix && (search_str === '' || !search_str.isWellFormed()) && !replaced.isWellFormed())
+								return setFatalError("the string after replace is not well-formed", { arr }, false, cb);
+							cb(replaced);
 						});
 					});
 				});
@@ -2224,8 +2236,13 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							if (res instanceof wrappedObject)
 								res = true;
 							res = res.toString();
+							// an empty separator splits into UTF-16 code units, including the halves of surrogate pairs.
+							// A non-empty well-formed one can match only at character boundaries, while a lone surrogate can match a half of a pair
+							const returnParts = parts => (bPostPemCurvesFix && (separator === '' || !separator.isWellFormed()) && !parts.every(part => part.isWellFormed()))
+								? setFatalError("some parts after split are not well-formed", { arr }, false, cb)
+								: cb(new wrappedObject(parts));
 							if (!isArgGiven(limit_expr))
-								return cb(new wrappedObject(res.split(separator)));
+								return returnParts(res.split(separator));
 							evaluate(limit_expr, function (limit) {
 								if (fatal_error)
 									return cb(false);
@@ -2241,7 +2258,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 									return setFatalError("bad type of limit: " + limit, { arr }, false, cb);
 								if (!ValidationUtils.isNonnegativeInteger(limit))
 									return setFatalError("bad limit: " + limit, { arr }, false, cb);
-								cb(new wrappedObject(res.split(separator, limit)));
+								returnParts(res.split(separator, limit));
 							});
 						}
 						else { // join

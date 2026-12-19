@@ -7104,3 +7104,52 @@ const unaffectedOptionalArgs = [
 		});
 	});
 });
+
+const async = require('async');
+
+// Strings in units are well-formed. These 4 functions could make a string with a lone surrogate out of well-formed ones.
+const loneSurrogateCases = [
+	["substring(trigger.data.s, 0, 2)", "a\ud83d"],
+	["substring(trigger.data.s, 2)", "\ude00b"],
+	["split(trigger.data.s, '')", ["a", "\ud83d", "\ude00", "b"]],
+	["split(trigger.data.s, '', 2)", ["a", "\ud83d"]],
+	["replace(trigger.data.s, '', '-')", "a-\ud83d-\ude00-b"],
+	["json_parse(trigger.data.j)", "\ud800"],
+	["json_parse(trigger.data.jo)", { a: [{ "\udc00": 1 }] }],
+	["json_parse(trigger.data.jn)", "x\0y"],
+	["json_parse(trigger.data.jnk)", { "k\0": [1] }],
+];
+const wellFormedCases = [
+	["substring(trigger.data.s, 1, 2)", "\u{1F600}"],
+	["substring(trigger.data.s, 3)", "b"],
+	["split(trigger.data.s, '', 1)", ["a"]],
+	["split(trigger.data.s, 'b')", ["a\u{1F600}", ""]],
+	["split(trigger.data.s, trigger.data.e)", ["a", "b"]],
+	["replace(trigger.data.s, trigger.data.e, '-')", "a-b"],
+	["replace('ab', '', '-')", "a-b"],
+	["json_parse(trigger.data.jw)", { a: ["\u{1F600}�"] }],
+];
+const surrogateTrigger = { data: { s: "a\u{1F600}b", e: "\u{1F600}", j: '"\\ud800"', jo: '{"a":[{"\\udc00":1}]}', jw: '{"a":["\\ud83d\\ude00\\ufffd"]}', jn: '"x\\u0000y"', jnk: '{"k\\u0000":[1]}' } };
+
+function evalSurrogateCases(t, cases, check) {
+	async.eachSeries(cases, ([formula, expected], cb) => {
+		evalFormulaWithVars({ conn: null, formula, trigger: surrogateTrigger, locals: {}, stateVars: {}, objValidationState, bObjectResultAllowed: true, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' }, res => {
+			check(formula, expected, res);
+			cb();
+		});
+	}, () => t.end());
+}
+
+test.cb.serial('substring, split, replace and json_parse fail if the result would have lone surrogates or null chars', t => {
+	evalSurrogateCases(t, loneSurrogateCases, (formula, expected, res) => t.deepEqual(res, null, formula));
+});
+
+test.cb.serial('substring, split, replace and json_parse with well-formed results', t => {
+	evalSurrogateCases(t, wellFormedCases, (formula, expected, res) => t.deepEqual(res, expected, formula));
+});
+
+test.cb.serial('substring, split, replace and json_parse return lone surrogates and null chars before pemCurvesFixMci', t => {
+	const restoreFixMci = constants.pemCurvesFixMci;
+	constants.pemCurvesFixMci = 100000;
+	evalSurrogateCases({ end: () => { constants.pemCurvesFixMci = restoreFixMci; t.end(); } }, loneSurrogateCases, (formula, expected, res) => t.deepEqual(res, expected, formula));
+});
