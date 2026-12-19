@@ -7152,6 +7152,27 @@ const assetOfPutCases = [
 	});
 });
 
+test('a state var named __proto__ in assoc2stateVars and stateVars2assoc', t => {
+	const formulaEvaluation = require('../formula/evaluation.js');
+	const assoc = JSON.parse('{"a":1,"__proto__":5,"s":"str"}');
+	const stateVars = formulaEvaluation.assoc2stateVars(assoc);
+	t.deepEqual(Object.keys(stateVars).sort(), ['__proto__', 'a', 's']);
+	t.deepEqual(Object.getPrototypeOf(stateVars), Object.prototype);
+	const var_names = [];
+	for (const var_name in stateVars)
+		var_names.push(var_name);
+	t.deepEqual(var_names.sort(), ['__proto__', 'a', 's']);
+	const assocBack = formulaEvaluation.stateVars2assoc(stateVars);
+	t.deepEqual(Object.getPrototypeOf(assocBack), Object.prototype);
+	t.deepEqual(JSON.stringify(assocBack), '{"a":1,"__proto__":5,"s":"str"}');
+	// an object value would become the prototype in a plain assignment
+	const stateVarsWithObject = formulaEvaluation.assoc2stateVars(JSON.parse('{"__proto__":{"x":1}}'));
+	const assocWithObject = formulaEvaluation.stateVars2assoc(stateVarsWithObject);
+	t.deepEqual(Object.keys(assocWithObject), ['__proto__']);
+	t.deepEqual(assocWithObject.x, undefined);
+	t.deepEqual(JSON.stringify(assocWithObject), '{"__proto__":{"x":1}}');
+});
+
 const async = require('async');
 
 // Strings in units are well-formed. These 4 functions could make a string with a lone surrogate out of well-formed ones.

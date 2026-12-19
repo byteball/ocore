@@ -3470,11 +3470,12 @@ function assoc2stateVars(assoc) {
 	var stateVars = {};
 	for (var var_name in assoc) {
 		var value = toOscriptType(assoc[var_name]);
-		stateVars[var_name] = {
+		// not a plain assignment: a var can be named __proto__
+		assignField(stateVars, var_name, {
 			value: value,
 			old_value: value,
 			original_old_value: value,
-		};
+		});
 	}
 	return stateVars;
 }
@@ -3482,7 +3483,7 @@ function assoc2stateVars(assoc) {
 function stateVars2assoc(stateVars) {
 	var assoc = {};
 	for (var var_name in stateVars)
-		assoc[var_name] = toJsType(stateVars[var_name].value);
+		assignField(assoc, var_name, toJsType(stateVars[var_name].value)); // not a plain assignment: a var can be named __proto__
 	return assoc;
 }
 
