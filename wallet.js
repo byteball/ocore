@@ -762,7 +762,7 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 					return callbacks.ifError("wrong dispute request");
 				if (!ValidationUtils.isNonemptyString(body.contract_hash))
 					return callbacks.ifError("bad contract hash");
-				if (!ValidationUtils.isStringOfLength(body.unit, constants.HASH_LENGTH))
+				if (!ValidationUtils.isValidBase64(body.unit, constants.HASH_LENGTH))
 					return callbacks.ifError("bad unit in dispute request");
 				if (body.service_fee_asset !== 'base' && !ValidationUtils.isValidBase64(body.service_fee_asset, constants.HASH_LENGTH))
 					return callbacks.ifError("bad service_fee_asset in dispute request");
