@@ -504,6 +504,7 @@ function handleTrigger(conn, batch, trigger, params, stateVars, arrDefinition, a
 			objValidationState.assocBalances = trigger_opts.assocBalances;
 			byte_balance = trigger_opts.assocBalances[address].base || 0;
 			storage_size = 0;
+			objValidationState.storage_size = storage_size; // formulas can read it
 			return cb(bOverflow && mci >= constants.pemCurvesFixMci ? "balance overflow" : null);
 		}
 		objValidationState.assocBalances[address] = {};
