@@ -7112,6 +7112,46 @@ const unaffectedOptionalArgs = [
 	});
 });
 
+// the asset of an input or output is in the payload of its message, not in the input or output itself
+const customAsset = 's7GXNHSjRVIS6ohoDclYF/LbCnrRdBP429qLbBGWGMo=';
+const messagesWithCustomAsset = objValidationState.arrAugmentedMessages.concat([{
+	app: 'payment',
+	payload_location: 'inline',
+	payload: {
+		asset: customAsset,
+		inputs: [{ unit: 'p+U9OB+JOCW5/7hXiRpVw65HwzFprNfj68PCy/7BR6A=', message_index: 1, output_index: 0, type: 'transfer', amount: 777, address: 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU' }],
+		outputs: [{ address: 'GFK3RDAPQLLNCMQEVGGD2KCPZTLSG3HN', amount: 777 }],
+	}
+}]);
+
+const assetOfPutCases = [
+	// formula, result after the fix, result before the fix
+	["output[[amount=777]].asset", customAsset, 'base'],
+	["input[[amount=777]].asset", customAsset, 'base'],
+	["output[[asset!=base]].asset", customAsset, 'base'],
+	["output[[asset='" + customAsset + "']].asset == '" + customAsset + "'", true, false],
+	["output[[amount=1]].asset", 'base', 'base'],
+	["input[[asset=base]].asset", 'base', 'base'],
+	["output[[amount=777]].amount", 777, 777],
+	["output[[amount=777]].address", 'GFK3RDAPQLLNCMQEVGGD2KCPZTLSG3HN', 'GFK3RDAPQLLNCMQEVGGD2KCPZTLSG3HN'],
+];
+
+[true, false].forEach(bPostFix => {
+	assetOfPutCases.forEach(([formula, post, pre]) => {
+		test.serial('asset of an input or output ' + (bPostFix ? 'after' : 'before') + ' pemCurvesFixMci: ' + formula, async t => {
+			const restoreFixMci = constants.pemCurvesFixMci;
+			constants.pemCurvesFixMci = bPostFix ? 0 : 100000;
+			try {
+				const res = await new Promise(resolve => evalFormula(null, formula, messagesWithCustomAsset, objValidationState, 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU', resolve));
+				t.deepEqual(res, bPostFix ? post : pre);
+			}
+			finally {
+				constants.pemCurvesFixMci = restoreFixMci;
+			}
+		});
+	});
+});
+
 const async = require('async');
 
 // Strings in units are well-formed. These 4 functions could make a string with a lone surrogate out of well-formed ones.

@@ -794,6 +794,9 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			case 'output':
 				var type = op + 's';
 
+				// inputs and outputs don't have an asset field, the asset is in the payload of their message
+				const assetsByPut = new Map();
+
 				function findOutputOrInputAndReturnName(objParams) {
 					var asset = objParams.asset ? objParams.asset.value : null;
 					var operator = objParams.asset ? objParams.asset.operator : null;
@@ -801,6 +804,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 					messages.forEach(function (message) {
 						if (message.payload && message.app === 'payment') {
 							var payload_asset = message.payload.asset || 'base';
+							message.payload[type].forEach(put => assetsByPut.set(put, payload_asset));
 							if (!asset) { // no filter by asset
 								puts = puts.concat(message.payload[type]);
 							} else if (operator === '=' && asset === payload_asset) {
@@ -905,7 +909,7 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								return setFatalError('bad amount in '+op, { arr }, false, cb);
 							cb(new Decimal(result.amount));
 						} else if (arr[2] === 'asset') {
-							cb(result.asset || 'base')
+							cb(bPostPemCurvesFix ? assetsByPut.get(result) : (result.asset || 'base'));
 						} else if (arr[2] === 'address') {
 							cb(result.address);
 						}
