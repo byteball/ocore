@@ -972,9 +972,9 @@ function handlePrivatePaymentChains(ws, body, from_address, callbacks){
 		isNonemptyArray(c) &&
 		c.every(e =>
 			isNonemptyObject(e) &&
-			isNonemptyString(e.unit) &&
+			ValidationUtils.isValidBase64(e.unit, constants.HASH_LENGTH) &&
 			isNonemptyObject(e.payload) &&
-			isNonemptyString(e.payload.asset) &&
+			ValidationUtils.isValidBase64(e.payload.asset, constants.HASH_LENGTH) &&
 			isNonemptyArray(e.payload.inputs) &&
 			isNonemptyArray(e.payload.outputs) &&
 			e.payload.inputs.every(isNonemptyObject) &&

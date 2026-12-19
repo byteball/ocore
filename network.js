@@ -2398,6 +2398,10 @@ function sendPrivatePayment(peer, arrChains){
 function handleOnlinePrivatePayment(ws, arrPrivateElements, bViaHub, callbacks){
 	if (!ValidationUtils.isNonemptyArray(arrPrivateElements))
 		return callbacks.ifError("private_payment content must be non-empty array");
+	// the chain is saved before it is validated, and the units and asset of all its elements are later requested from the light vendor
+	const format_error = privatePayment.getPrivateChainFormatError(arrPrivateElements);
+	if (format_error)
+		return callbacks.ifError(format_error);
 	
 	var unit = arrPrivateElements[0].unit;
 	var message_index = arrPrivateElements[0].message_index;
@@ -2586,6 +2590,13 @@ function rerequestLostJointsOfPrivatePayments(){
 
 // light only
 function requestUnfinishedPastUnitsOfPrivateChains(arrChains, onDone){
+	// requesting the history for a malformed unit would throw
+	arrChains = arrChains.filter(arrPrivateElements => {
+		const format_error = privatePayment.getPrivateChainFormatError(arrPrivateElements);
+		if (format_error)
+			console.log("ignoring a malformed private chain: " + format_error);
+		return !format_error;
+	});
 	mutex.lock(["private_chains"], function(unlock){
 		function finish(){
 			unlock();
@@ -2662,7 +2673,7 @@ function requestProofsOfJointsIfNewOrUnstable(arrUnits, onDone){
 // light only
 function requestUnfinishedPastUnitsOfSavedPrivateElements(){
 	mutex.lockOrSkip(['saved_private_chains'], function(unlock){
-		db.query("SELECT json FROM unhandled_private_payments", function(rows){
+		db.query("SELECT json, unit, message_index, output_index FROM unhandled_private_payments", function(rows){
 			eventBus.emit('unhandled_private_payments_left', rows.length);
 			if (rows.length === 0)
 				return unlock();
@@ -2670,6 +2681,12 @@ function requestUnfinishedPastUnitsOfSavedPrivateElements(){
 			var arrChains = [];
 			rows.forEach(function(row){
 				var arrPrivateElements = JSON.parse(row.json);
+				// malformed chains could have been saved before we started checking the format on receipt, they can never be handled
+				const format_error = privatePayment.getPrivateChainFormatError(arrPrivateElements);
+				if (format_error){
+					console.log("deleting a malformed private chain in unit " + row.unit + ": " + format_error);
+					return deleteHandledPrivateChain(row.unit, row.message_index, row.output_index, function(){});
+				}
 				arrChains.push(arrPrivateElements);
 			});
 			requestUnfinishedPastUnitsOfPrivateChains(arrChains, function onPrivateChainsReceived(err){

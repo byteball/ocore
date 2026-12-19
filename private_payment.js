@@ -5,8 +5,28 @@ var storage = require('./storage.js');
 var db = require('./db.js');
 var conf = require('./conf.js');
 var ValidationUtils = require("./validation_utils.js");
+var constants = require('./constants.js');
 var indivisibleAsset = require('./indivisible_asset.js');
 var divisibleAsset = require('./divisible_asset.js');
+
+// Checks only what is necessary to safely store the chain and request its units and asset from a light vendor.
+// The chain is not validated here
+function getPrivateChainFormatError(arrPrivateElements){
+	if (!ValidationUtils.isNonemptyArray(arrPrivateElements))
+		return "private chain must be a non-empty array";
+	for (let i = 0; i < arrPrivateElements.length; i++){
+		const objPrivateElement = arrPrivateElements[i];
+		if (!ValidationUtils.isNonemptyObject(objPrivateElement))
+			return "private element " + i + " is not an object";
+		if (!ValidationUtils.isValidBase64(objPrivateElement.unit, constants.HASH_LENGTH))
+			return "invalid unit in private element " + i;
+		if (!ValidationUtils.isNonemptyObject(objPrivateElement.payload))
+			return "no payload in private element " + i;
+		if (!ValidationUtils.isValidBase64(objPrivateElement.payload.asset, constants.HASH_LENGTH))
+			return "invalid asset in private element " + i;
+	}
+	return null;
+}
 
 function findUnfinishedPastUnitsOfPrivateChains(arrChains, includeLatestElement, handleUnits){
 	var assocUnits = {};
@@ -120,6 +140,7 @@ function validateAndSavePrivatePaymentChain(arrPrivateElements, callbacks){
 		validateAndSave();
 }
 
+exports.getPrivateChainFormatError = getPrivateChainFormatError;
 exports.findUnfinishedPastUnitsOfPrivateChains = findUnfinishedPastUnitsOfPrivateChains;
 exports.validateAndSavePrivatePaymentChain = validateAndSavePrivatePaymentChain;
 
