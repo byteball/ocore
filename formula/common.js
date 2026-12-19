@@ -66,7 +66,9 @@ function setParseStore(kvstore) {
 }
 
 function getStoreKey(formula, bPostPemCurvesFix) {
-	return STORE_PREFIX + (bPostPemCurvesFix ? storeTags.post : storeTags.pre) + '\n' + crypto.createHash("sha256").update(formula, "utf8").digest("base64");
+	// The hash must cover the exact string, i.e. its UTF-16 code units.
+	// UTF-8 would replace every lone surrogate with U+FFFD, and different formulas would get the same key (a formula built at run time, e.g. with substring, can have lone surrogates).
+	return STORE_PREFIX + (bPostPemCurvesFix ? storeTags.post : storeTags.pre) + '\n' + crypto.createHash("sha256").update(formula, "utf16le").digest("base64");
 }
 
 function readStoredResults(key, formula) {

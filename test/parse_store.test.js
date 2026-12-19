@@ -129,6 +129,25 @@ function getLongFormula(id) {
 			compareTrees(t, parsed[0], reparsed[0]);
 		}
 	});
+
+	// a lone surrogate and U+FFFD have the same UTF-8 encoding, the two formulas must not share a stored result
+	test.serial('formulas that differ only in a lone surrogate are stored separately, ' + name + ' grammar', async t => {
+		const getFormula = c => getLongFormula('surrogates ' + name) + `$s = trigger.data.c == '${c}';`;
+		const literals = ['\ud83d', '\ufffd', '\ud800', '\udc00'];
+		// JSON.stringify escapes lone surrogates as \udxxx
+		const getLiterals = results => JSON.stringify(results).match(/\\ud[89a-f][0-9a-f]{2}|\ufffd/g).map(s => s.length === 1 ? s : String.fromCharCode(parseInt(s.substring(2), 16)));
+		const keysBefore = await readStoredKeys();
+		const formulas = literals.map(getFormula);
+		t.true(Buffer.from(formulas[0], 'utf8').equals(Buffer.from(formulas[1], 'utf8')));
+		// in both orders: whichever formula is parsed first must not own the result of the others
+		for (const order of [[0, 1, 2, 3], [3, 2, 1, 0]]) {
+			for (const i of order) {
+				evictFromMemory(bPostPemCurvesFix);
+				t.deepEqual(getLiterals(parseFormula(formulas[i], bPostPemCurvesFix)), [literals[i]]);
+			}
+		}
+		t.is((await readStoredKeys()).length, keysBefore.length + 4);
+	});
 });
 
 test.serial('the grammars do not share stored results', async t => {

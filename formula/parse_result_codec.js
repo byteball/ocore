@@ -309,6 +309,6 @@ function decode(json, text) {
 }
 
 // must be changed whenever the format changes, stored results of other versions are discarded
-const VERSION = 1;
+const VERSION = 2; // 2: the store key became a hash of the exact string, the results stored under UTF-8 hashes had to be dropped
 
 module.exports = { encode, decode, VERSION };
