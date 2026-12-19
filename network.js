@@ -363,7 +363,10 @@ function cancelRequestsOnClosedConnection(ws){
 
 // peers
 
+// returns a promise if no callback is given
 function findNextPeer(ws, handleNextPeer){
+	if (!handleNextPeer)
+		return new Promise(resolve => findNextPeer(ws, resolve));
 	tryFindNextPeer(ws, function(next_ws){
 		if (next_ws)
 			return handleNextPeer(next_ws);
@@ -1441,22 +1444,25 @@ function handleOnlineJoint(ws, objJoint, onDone){
 			sendErrorResult(ws, unit, error);
 			onDone();
 		},
-		ifNeedHashTree: function(){
-			if (!bCatchingUp && !bWaitingForCatchupChain)
-				requestCatchup(ws);
+		ifNeedHashTree: async function(){
 			// we are not saving the joint so that in case requestCatchup() fails, the joint will be requested again via findLostJoints, 
 			// which will trigger another attempt to request catchup
 			onDone();
+			// ws is null when replaying a joint that was waiting for pruned content and its sender has already disconnected
+			const source_ws = ws || await findNextPeer(null);
+			if (!bCatchingUp && !bWaitingForCatchupChain)
+				requestCatchup(source_ws);
 		},
-		ifNeedParentUnits: function(arrMissingUnits, bRequestPrunedContent){
+		ifNeedParentUnits: async function(arrMissingUnits, bRequestPrunedContent){
 			sendInfo(ws, {unit: unit, info: "unresolved dependencies: "+arrMissingUnits.join(", ")});
+			onDone();
 			if (!bRequestPrunedContent){
-				joint_storage.saveUnhandledJointAndDependencies(objJoint, arrMissingUnits, ws.peer, function(){
+				// ws is null when replaying a joint that was waiting for pruned content and its sender has already disconnected
+				joint_storage.saveUnhandledJointAndDependencies(objJoint, arrMissingUnits, ws ? ws.peer : '', function(){
 					delete assocUnitsInWork[unit];
 				});
-				requestNewMissingJoints(ws, arrMissingUnits);
+				requestNewMissingJoints(ws || await findNextPeer(null), arrMissingUnits);
 			}
-			onDone();
 		},
 		ifOk: function(){
 			sendResult(ws, {unit: unit, result: 'accepted'});
