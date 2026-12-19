@@ -548,6 +548,10 @@ function handleTrigger(conn, batch, trigger, params, stateVars, arrDefinition, a
 				byte_balance = objValidationState.assocBalances[address].base;
 				if (trigger.outputs.base === undefined && mci < constants.aa3UpgradeMci) // bug-compatible
 					byte_balance = undefined;
+				// no bytes on the AA and none received in the trigger (possible in a secondary trigger that sends only another asset):
+				// the balance is 0, otherwise the check against the storage size would be skipped
+				if (byte_balance === undefined && mci >= constants.pemCurvesFixMci)
+					byte_balance = 0;
 				if (!bSecondary)
 					conn.addQuery(arrQueries, "SAVEPOINT initial_balances");
 				async.series(arrQueries, function () {

@@ -2192,6 +2192,124 @@ test.cb.serial('getter argument names vs a falsy local named argN in the getters
 	});
 });
 
+test.serial('storage size is checked against a zero byte balance when the AA has never held bytes', async t => {
+	const trigger_address = "I2ADHGP4HL6J37NQAD73J7E5SKFIXJOT";
+
+	// a chain of 4 AA responses
+	// 1. define asset, save var['asset'] state var, and send bytes to bouncer AA
+	// 2. bouncer reflects the bytes back
+	// 3. the 1st AA acts again and issues the asset to the storing AA, without any bytes
+	// 4. the storing AA, which has no bytes at all, saves a state var larger than the 60 bytes that are free
+
+	const storing_aa = ['autonomous agent', {
+		messages: [
+			{
+				app: 'state',
+				state: `{
+					var['a_long_enough_name_of_the_state_variable'] = 'a value that is long enough to take the storage size over 60 bytes';
+				}`
+			}
+		]
+	}];
+	const storing_address = objectHash.getChash160(storing_aa);
+	await asyncAddAA(storing_aa);
+
+	const bouncer_aa = ['autonomous agent', {
+		messages: [
+			{
+				app: 'payment',
+				payload: {
+					asset: 'base',
+					outputs: [
+						{address: "{trigger.address}", amount: "{trigger.output[[asset=base]] - 1000}"}
+					]
+				}
+			},
+		]
+	}];
+	const bouncer_address = objectHash.getChash160(bouncer_aa);
+	await asyncAddAA(bouncer_aa);
+
+	const asset_aa = ['autonomous agent', {
+		messages: {
+			cases: [
+				{
+					if: "{trigger.data.define}",
+					messages: [
+						{
+							app: 'asset',
+							payload: {
+								cap: 1e6,
+								is_private: false,
+								is_transferrable: true,
+								auto_destroy: false,
+								fixed_denominations: false,
+								issued_by_definer_only: true,
+								cosigned_by_definer: false,
+								spender_attested: false,
+							}
+						},
+						{
+							app: 'payment',
+							payload: {
+								asset: 'base',
+								outputs: [
+									{address: bouncer_address, amount: "{trigger.output[[asset=base]] - 1000}"}
+								]
+							}
+						},
+						{
+							app: 'state',
+							state: `{
+								var['asset'] = response_unit;
+							}`
+						}
+					]
+				},
+				{
+					if: `{trigger.address == '${bouncer_address}' AND var['asset']}`,
+					messages: [{
+						app: 'payment',
+						payload: {
+							asset: "{var['asset']}",
+							outputs: [
+								{address: storing_address, amount: "{asset[var['asset']].cap}"}
+							]
+						}
+					}]
+				},
+			]
+		}
+	}];
+	const asset_address = objectHash.getChash160(asset_aa);
+	await asyncAddAA(asset_aa);
+
+	const dryRun = () => aa_composer.dryRunPrimaryAATrigger({ outputs: { base: 10000 }, data: { define: true }, address: trigger_address }, asset_address, _.cloneDeep(asset_aa));
+
+	// after the fix, the missing byte balance is 0, which is below the new storage size, and the whole chain bounces
+	const arrResponses = await dryRun();
+	t.deepEqual(arrResponses.length, 1);
+	t.deepEqual(arrResponses[0].bounced, true);
+	t.regex(JSON.stringify(arrResponses[0].response.error), /byte balance 0 would drop below new storage size/);
+
+	// before the fix, the byte balance was undefined and the check was skipped
+	const fixMci = constants.pemCurvesFixMci;
+	constants.pemCurvesFixMci = Infinity;
+	try {
+		const arrOldResponses = await dryRun();
+		t.deepEqual(arrOldResponses.length, 4);
+		t.deepEqual(arrOldResponses[3].aa_address, storing_address);
+		t.deepEqual(arrOldResponses[3].bounced, false);
+		t.truthy(arrOldResponses[0].updatedStateVars[storing_address].a_long_enough_name_of_the_state_variable);
+	}
+	finally {
+		constants.pemCurvesFixMci = fixMci;
+	}
+	fixCache();
+	t.deepEqual(storage.assocUnstableUnits, old_cache.assocUnstableUnits);
+	t.deepEqual(storage.assocStableUnits, old_cache.assocStableUnits);
+});
+
 test.cb.serial('a trigger object for a dry run must be well-formed like a real trigger', t => {
 	const address = 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU';
 	const check = (data, cb) => aa_composer.validateAATriggerObject({ address, outputs: { base: 10000 }, data }, cb);
