@@ -1028,7 +1028,10 @@ function validateAuthentifiers(conn, address, this_asset, arrDefinition, objUnit
 				var serialized_proof = assocAuthentifiers[path];
 				var proof = merkle.deserializeMerkleProof(serialized_proof);
 			//	console.error('merkle root '+proof.root);
-				if (!merkle.verifyMerkleProof(element, proof)){
+				// the proof is an authentifier, it is not signed but is included in the unit hash.
+				// If the same proof could be written in several ways, anybody could make another valid unit with a different hash from a unit they see
+				const bCanonicalOnly = (objValidationState.last_ball_mci >= constants.pemCurvesFixMci || storage.getMinRetrievableMci() >= constants.pemCurvesFixMci);
+				if (!merkle.verifyMerkleProof(element, proof, bCanonicalOnly)){
 					fatal_error = "bad merkle proof at path "+path;
 					return cb2(false);
 				}

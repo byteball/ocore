@@ -81,12 +81,31 @@ function deserializeMerkleProof(serialized_proof){
 	return proof;
 }
 
-function verifyMerkleProof(element, proof){
+// The index of a deserialized proof is a string, and only its lowest bits, one per sibling, are used by verifyMerkleProof.
+// Many strings stand for the same position: 2, 02, 2.0, 0x2, 10 (if there are fewer than 4 siblings), ...
+// The canonical one is a decimal integer without leading zeros that is less than 2^(number of siblings)
+function isCanonicalProofIndex(index, count_siblings){
+	if (typeof index !== 'string' || !/^(0|[1-9]\d*)$/.test(index))
+		return false;
+	const int_index = Number(index);
+	return Number.isSafeInteger(int_index) && int_index < Math.pow(2, count_siblings);
+}
+
+// With bCanonicalOnly, the proof is accepted only in the single form that makes it valid:
+// no other serialized proof of the same element at the same position can also be valid
+function verifyMerkleProof(element, proof, bCanonicalOnly){
 	// Node-as-Leaf issue might matter in some cases
 	try {
+		if (bCanonicalOnly && !isCanonicalProofIndex(proof.index, proof.siblings.length))
+			return false;
 		var index = proof.index;
 		var the_other_sibling = hash(element);
 		for (var i = 0; i < proof.siblings.length; i++) {
+			// A node is paired with itself if it is the last one in a row with an odd number of nodes, it is the left one then.
+			// The same hash would be obtained if it were the right one, so only the left position is accepted.
+			// (if two neighboring elements are equal, only the proof of the left one is accepted)
+			if (bCanonicalOnly && index % 2 === 1 && proof.siblings[i] === the_other_sibling)
+				return false;
 			// this also works for duplicated trailing nodes
 			if (index % 2 === 0)
 				the_other_sibling = hash(the_other_sibling + proof.siblings[i]);
