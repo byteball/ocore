@@ -802,7 +802,7 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 					const objUnit = await storage.readUnit(body.unit);
 					if (!objUnit)
 						return callbacks.ifError("signing unit not found");
-					const dataMessage = objUnit.messages.find(msg => msg.app === 'data');
+					const dataMessage = (objUnit.messages || []).find(msg => msg.app === 'data'); // a voided unit (stripped of its content) has no messages
 					if (!dataMessage)
 						return callbacks.ifError("no data message in signing unit");
 					const { payload } = dataMessage;
@@ -1217,7 +1217,7 @@ function emitNewPublicPaymentReceived(payer_device_address, objUnit){ // current
 		db.query("SELECT shared_address FROM shared_addresses", function(rows){
 			var arrSharedAddresses = rows.map(function(row){ return row.shared_address; });
 			var assocAmountsByAsset = {};
-			objUnit.messages.forEach(function(message){
+			(objUnit.messages || []).forEach(function(message){ // a voided unit (stripped of its content) has no messages
 				if (message.app !== 'payment' || !message.payload)
 					return;
 				var payload = message.payload;
@@ -1467,7 +1467,7 @@ function fetchAssetMetadata(asset, handleMetadata){
 				ifFound: function(objJoint){
 					if (objJoint.unit.authors[0].address !== registry_address)
 						return handleMetadata("registry address doesn't match: expected " + registry_address + ", got " + objJoint.unit.authors[0].address);
-					objJoint.unit.messages.forEach(function(message){
+					(objJoint.unit.messages || []).forEach(function(message){ // a voided unit (stripped of its content) has no messages
 						if (message.app !== 'data')
 							return;
 						var payload = message.payload;

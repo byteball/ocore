@@ -166,7 +166,7 @@ function handleReceivedSigningUnit(contract, unit, retry_count = 0) {
 		}
 		console.log(`signing tx ${unit} found in db, setting contract's unit`);
 		const objUnit = await storage.readUnit(unit);
-		const dataMessage = objUnit.messages.find(message => message.app === "data");
+		const dataMessage = (objUnit.messages || []).find(message => message.app === "data"); // a voided unit (stripped of its content) has no messages
 		if (!dataMessage)
 			return console.log(`data message not found in purported prosaic signing unit ${unit}`);
 		const { payload } = dataMessage;

@@ -667,7 +667,7 @@ function handleReceivedSigningUnit(contract, unit, from_cosigner, retry_count = 
 		}
 		console.log(`signing tx ${unit} found in db, setting contract's unit and status to signed`);
 		const objUnit = await storage.readUnit(unit);
-		const dataMessage = objUnit.messages.find(message => message.app === "data");
+		const dataMessage = (objUnit.messages || []).find(message => message.app === "data"); // a voided unit (stripped of its content) has no messages
 		if (!dataMessage)
 			return console.log(`data message not found in purported signing unit ${unit}`);
 		const { payload } = dataMessage;
@@ -801,7 +801,7 @@ function parseWinnerFromUnit(contract, objUnit) {
 	}
 	var key = "CONTRACT_" + contract.hash;
 	var winner;
-	objUnit.messages.forEach(function(message){
+	(objUnit.messages || []).forEach(function(message){ // a voided unit (stripped of its content) has no messages
 		if (message.app !== "data_feed" || !message.payload || !message.payload[key]) {
 			return;
 		}

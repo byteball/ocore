@@ -39,7 +39,7 @@ function parseAndValidatePrivateProfile(objPrivateProfile, onDone){
 	function handleJoint(objJoint){
 		var attestor_address = objJoint.unit.authors[0].address;
 		var payload;
-		objJoint.unit.messages.forEach(function(message){
+		(objJoint.unit.messages || []).forEach(function(message){ // a voided unit (stripped of its content) has no messages
 			if (message.app !== 'attestation' || message.payload_hash !== objPrivateProfile.payload_hash)
 				return;
 			payload = message.payload;
