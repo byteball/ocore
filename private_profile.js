@@ -9,6 +9,11 @@ var eventBus = require('./event_bus.js');
 var db = require('./db.js');
 var storage = require('./storage.js');
 
+// a plain assignment to a field named __proto__ would change the prototype or be ignored instead of setting the field
+function assignField(obj, field, value) {
+	Object.defineProperty(obj, field, { value, writable: true, configurable: true, enumerable: true });
+}
+
 /*
 returns objPrivateProfile {
 	unit: "...", // attestation unit
@@ -42,7 +47,7 @@ function parseAndValidatePrivateProfile(objPrivateProfile, onDone){
 		if (!payload)
 			return onDone("no such payload hash in this unit");
 		var bJsonBased = (objJoint.unit.version !== constants.versionWithoutTimestamp);
-		var hidden_profile = {};
+		var hidden_profile = Object.create(null); // without a prototype, a field named __proto__ is a regular field and is included in the hash
 		var bHasHiddenFields = false;
 		for (var field in objPrivateProfile.src_profile){
 			var value = objPrivateProfile.src_profile[field];
@@ -111,7 +116,7 @@ function parseSrcProfile(src_profile){
 	for (var field in src_profile){
 		var arrValueAndBlinding = src_profile[field];
 		if (ValidationUtils.isArrayOfLength(arrValueAndBlinding, 2)) // otherwise it is a hash, meaning that the field was not disclosed
-			assocPrivateData[field] = arrValueAndBlinding[0];
+			assignField(assocPrivateData, field, arrValueAndBlinding[0]);
 	}
 	return assocPrivateData;
 }
@@ -130,10 +135,10 @@ function savePrivateProfile(objPrivateProfile, address, attestor_address, onDone
 				for (var field in objPrivateProfile.src_profile){
 					var arrValueAndBlinding = objPrivateProfile.src_profile[field];
 					if (ValidationUtils.isArrayOfLength(arrValueAndBlinding, 2) && field == field.trim()) {
-						if (!current_src_profile || !current_src_profile[field] || !ValidationUtils.isArrayOfLength(current_src_profile[field], 2)) {
+						if (!current_src_profile || !ValidationUtils.hasOwnProperty(current_src_profile, field) || !ValidationUtils.isArrayOfLength(current_src_profile[field], 2)) {
 							if (current_src_profile) {
 								isSrcProfileUpdated = true;
-								current_src_profile[field] = arrValueAndBlinding;
+								assignField(current_src_profile, field, arrValueAndBlinding);
 							}
 							db.addQuery(arrQueries, "INSERT INTO private_profile_fields (private_profile_id, field, value, blinding) VALUES(?,?,?,?)", 
 							[private_profile_id, field, arrValueAndBlinding[0], arrValueAndBlinding[1] ]);
