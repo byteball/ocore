@@ -7066,10 +7066,15 @@ test.serial.cb('statements-only formula validated before pemCurvesFixMci still i
 
 const falsyOptionalArgs = [
 	// formula, result after the fix, result before the fix
-	["substring('abc', 1, false) || '|'", { res: '|' }, { res: 'bc|' }],
-	["substring('abc', 1, '')", { error: 'length in substring cannot be a string' }, { res: 'bc' }],
-	["json_stringify(split('a,b,c', ',', false))", { error: 'bad type of limit: false' }, { res: '["a","b","c"]' }],
-	["json_stringify(split('a,b,c', ',', ''))", { error: 'not a number: ' }, { res: '["a","b","c"]' }],
+	["substring('abc', 1, false) || '|'", { validation_error: 'length in substring must be a number' }, { res: 'bc|' }],
+	["substring('abc', 1, '')", { validation_error: 'length in substring must be a number' }, { res: 'bc' }],
+	["json_stringify(split('a,b,c', ',', false))", { validation_error: 'limit in split must be a number' }, { res: '["a","b","c"]' }],
+	["json_stringify(split('a,b,c', ',', ''))", { validation_error: 'limit in split must be a number' }, { res: '["a","b","c"]' }],
+	// truthy literals of a wrong type were not taken for an omitted argument but are banned too
+	["substring('abc', 1, true)", { validation_error: 'length in substring must be a number' }, { res: 'b' }],
+	["substring('abc', 1, 'x')", { validation_error: 'length in substring must be a number' }, { error: 'length in substring cannot be a string' }],
+	["json_stringify(split('a,b,c', ',', true))", { validation_error: 'limit in split must be a number' }, { error: 'bad type of limit: true' }],
+	["json_stringify(split('a,b,c', ',', 'x'))", { validation_error: 'limit in split must be a number' }, { error: 'not a number: x' }],
 	["timestamp_to_string(1700000000, false)", { validation_error: 'format must be string' }, { res: '2023-11-14T22:13:20Z' }],
 	["timestamp_to_string(1700000000, '')", { validation_error: 'format must be date or time or datetime' }, { res: '2023-11-14T22:13:20Z' }],
 ];
@@ -7078,6 +7083,8 @@ const unaffectedOptionalArgs = [
 	["substring('abc', 1)", { res: 'bc' }],
 	["substring('abc', 1, 1)", { res: 'b' }],
 	["substring('abc', 1, 0) || '|'", { res: '|' }],
+	["substring('abc', 1, '1')", { res: 'b' }],
+	["json_stringify(split('a,b,c', ',', '2'))", { res: '["a","b"]' }],
 	["$n = false; substring('abc', 1, $n) || '|'", { res: '|' }],
 	["json_stringify(split('a,b,c', ','))", { res: '["a","b","c"]' }],
 	["json_stringify(split('a,b,c', ',', 2))", { res: '["a","b"]' }],

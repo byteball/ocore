@@ -5,6 +5,7 @@ var async = require('async');
 var _ = require('lodash');
 var ValidationUtils = require("../validation_utils.js");
 var constants = require('../constants');
+const string_utils = require("../string_utils.js");
 
 const parseFormula = require('./common.js').parseFormula;
 
@@ -250,6 +251,8 @@ exports.validate = function (opts, callback) {
 	// Whether an optional argument was given. An omitted one is null (or missing) in the AST, while literals are stored raw,
 	// so a literal false or '' is falsy but present. Before the fix it was taken for an omitted one
 	const isArgGiven = expr => bPostPemCurvesFix ? (expr !== null && expr !== undefined) : !!expr;
+	// a boolean literal or a string literal that is not a number, where a number is expected
+	const isNonNumericLiteral = expr => typeof expr === 'boolean' || typeof expr === 'string' && string_utils.toNumber(expr) === null;
 	try {
 		parser.results = parseFormula(formula, bPostPemCurvesFix);
 	} catch (e) {
@@ -1076,6 +1079,8 @@ exports.validate = function (opts, callback) {
 				var length = arr[3];
 				if ((typeof start === 'string' || typeof length === 'string') && mci < constants.aa2UpgradeMci)
 					return cb("start and length in substring cannot be strings");
+				if (bPostPemCurvesFix && isNonNumericLiteral(length))
+					return cb("length in substring must be a number");
 				evaluate(str, function (err) {
 					if (err)
 						return cb(err);
@@ -1111,6 +1116,8 @@ exports.validate = function (opts, callback) {
 				var p1 = arr[1];
 				var separator = arr[2];
 				var limit = arr[3];
+				if (bPostPemCurvesFix && isNonNumericLiteral(limit))
+					return cb("limit in " + op + " must be a number");
 				evaluate(p1, function (err) {
 					if (err)
 						return cb(err);
