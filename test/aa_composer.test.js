@@ -2191,3 +2191,21 @@ test.cb.serial('getter argument names vs a falsy local named argN in the getters
 		});
 	});
 });
+
+test.cb.serial('a trigger object for a dry run must be well-formed like a real trigger', t => {
+	const address = 'MXMEKGN37H5QO2AWHT7XRG6LHJVVTAWU';
+	const check = (data, cb) => aa_composer.validateAATriggerObject({ address, outputs: { base: 10000 }, data }, cb);
+	check({ s: 'ok � \u{1F600}' }, err => {
+		t.falsy(err);
+		check({ s: 'lone \ud800' }, err => {
+			t.is(err, "trigger is not well-formed");
+			check({ nested: [{ 'key \udc00': 1 }] }, err => {
+				t.is(err, "trigger is not well-formed");
+				check({ s: 'null \0 char' }, err => {
+					t.is(err, "trigger is not well-formed");
+					t.end();
+				});
+			});
+		});
+	});
+});

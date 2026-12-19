@@ -238,6 +238,8 @@ function validateAATriggerObject(trigger, handle) {
 		return handle("unexpected trigger fields");
 	if (string_utils.isTooBigObj(trigger, { lengthLimit: 10e3 }))
 		return handle("trigger data is too big");
+	if (!string_utils.isObjectWellFormed(trigger)) // like in units: a real trigger can't have lone surrogates or null chars
+		return handle("trigger is not well-formed");
 	try {
 		if (trigger.data)
 			string_utils.getJsonSourceString(trigger.data);
