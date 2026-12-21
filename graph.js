@@ -69,12 +69,12 @@ function compareUnitsByProps(conn, objUnitProps1, objUnitProps2, handleResult){
 	var earlier_unit_delta = objEarlierUnit.main_chain_index - objEarlierUnit.latest_included_mc_index;
 	var later_unit_delta = objLaterUnit.main_chain_index - objLaterUnit.latest_included_mc_index;
 	
-	var arrKnownUnits = [];
+	const knownUnits = new Set();
 		
 	function goUp(arrStartUnits){
 		//console.log('compare', arrStartUnits);
 		//console.log('compare goUp', objUnitProps1.unit, objUnitProps2.unit);
-		arrKnownUnits = arrKnownUnits.concat(arrStartUnits);
+		arrStartUnits.forEach(unit => knownUnits.add(unit));
 		conn.query(
 			"SELECT unit, level, latest_included_mc_index, main_chain_index, is_on_main_chain \n\
 			FROM parenthoods JOIN units ON parent_unit=unit \n\
@@ -91,15 +91,14 @@ function compareUnitsByProps(conn, objUnitProps1, objUnitProps2, handleResult){
 					if (objUnitProps.is_on_main_chain === 0 && objUnitProps.level > objEarlierUnit.level)
 						arrNewStartUnits.push(objUnitProps.unit);
 				}
-				arrNewStartUnits = _.uniq(arrNewStartUnits);
-				arrNewStartUnits = _.difference(arrNewStartUnits, arrKnownUnits);
+				arrNewStartUnits = _.uniq(arrNewStartUnits).filter(unit => !knownUnits.has(unit));
 				(arrNewStartUnits.length > 0) ? goUp(arrNewStartUnits) : handleResult(null);
 			}
 		);
 	}
 	
 	function goDown(arrStartUnits){
-		arrKnownUnits = arrKnownUnits.concat(arrStartUnits);
+		arrStartUnits.forEach(unit => knownUnits.add(unit));
 		conn.query(
 			"SELECT unit, level, latest_included_mc_index, main_chain_index, is_on_main_chain \n\
 			FROM parenthoods JOIN units ON child_unit=unit \n\
@@ -116,8 +115,7 @@ function compareUnitsByProps(conn, objUnitProps1, objUnitProps2, handleResult){
 					if (objUnitProps.is_on_main_chain === 0 && objUnitProps.level < objLaterUnit.level)
 						arrNewStartUnits.push(objUnitProps.unit);
 				}
-				arrNewStartUnits = _.uniq(arrNewStartUnits);
-				arrNewStartUnits = _.difference(arrNewStartUnits, arrKnownUnits);
+				arrNewStartUnits = _.uniq(arrNewStartUnits).filter(unit => !knownUnits.has(unit));
 				(arrNewStartUnits.length > 0) ? goDown(arrNewStartUnits) : handleResult(null);
 			}
 		);
@@ -172,11 +170,11 @@ function determineIfIncluded(conn, earlier_unit, arrLaterUnits, handleResult){
 				return handleResult(false);
 		}
 		
-		var arrKnownUnits = [];
+		const knownUnits = new Set();
 		
 		function goUp(arrStartUnits){
 		//	console.log('determine goUp', earlier_unit, arrLaterUnits/*, arrStartUnits*/);
-			arrKnownUnits = arrKnownUnits.concat(arrStartUnits);
+			arrStartUnits.forEach(unit => knownUnits.add(unit));
 			var arrDbStartUnits = [];
 			var arrParents = [];
 			arrStartUnits.forEach(function(unit){
@@ -226,8 +224,7 @@ function determineIfIncluded(conn, earlier_unit, arrLaterUnits, handleResult){
 					if (objUnitProps.is_on_main_chain === 0 && objUnitProps.level > objEarlierUnitProps.level)
 						arrNewStartUnits.push(objUnitProps.unit);
 				}
-				arrNewStartUnits = _.uniq(arrNewStartUnits);
-				arrNewStartUnits = _.difference(arrNewStartUnits, arrKnownUnits);
+				arrNewStartUnits = _.uniq(arrNewStartUnits).filter(unit => !knownUnits.has(unit));
 				(arrNewStartUnits.length > 0) ? goUp(arrNewStartUnits) : handleResult(false);
 			}
 			
