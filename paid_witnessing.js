@@ -129,7 +129,7 @@ function buildPaidWitnessesForMainChainIndex(conn, main_chain_index, cb){
 					unit CHAR(44) NOT NULL, \n\
 					address CHAR(32) NOT NULL)",
 					function(){
-						conn.cquery("SELECT unit, main_chain_index FROM units WHERE main_chain_index=?", [main_chain_index], function(rows){
+						conn.cquery("SELECT unit, main_chain_index FROM units WHERE main_chain_index=?", [main_chain_index], async function(rows){
 							profiler.stop('mc-wc-select-units');
 							et=0; rt=0;
 							var unitsRAM = storage.assocStableUnitsByMci[main_chain_index].map(function(props){return {unit: props.unit, main_chain_index: main_chain_index}});
@@ -138,6 +138,8 @@ function buildPaidWitnessesForMainChainIndex(conn, main_chain_index, cb){
 									throwError("different units in buildPaidWitnessesForMainChainIndex, db: "+JSON.stringify(rows)+", ram: "+JSON.stringify(unitsRAM));
 							}
 							paidWitnessEvents = [];
+							// loaded once for all units of this MCI
+							const objDescendantsData = await graph.readDescendantsDataForMci(conn, main_chain_index, arrWitnesses, main_chain_index + constants.COUNT_MC_BALLS_FOR_PAID_WITNESSING);
 							async.eachSeries(
 								conf.bFaster ? unitsRAM : rows, 
 								function(row, cb2){
@@ -145,7 +147,7 @@ function buildPaidWitnessesForMainChainIndex(conn, main_chain_index, cb){
 									// but its payload commission still belongs to and is spendable by the MC-unit-designated witnesses.
 									//if (row.is_stable !== 1)
 									//    throw "unit "+row.unit+" is not on stable MC yet";
-									buildPaidWitnesses(conn, row, arrWitnesses, cb2);
+									buildPaidWitnesses(conn, row, arrWitnesses, objDescendantsData, cb2);
 								},
 								function(err){
 									console.log(rt, et);
@@ -219,7 +221,7 @@ function readMcUnitWitnesses(conn, main_chain_index, handleWitnesses){
 }
 
 var et, rt;
-function buildPaidWitnesses(conn, objUnitProps, arrWitnesses, onDone){
+function buildPaidWitnesses(conn, objUnitProps, arrWitnesses, objDescendantsData, onDone){
 	
 	function updateCountPaidWitnesses(count_paid_witnesses){
 		conn.query("UPDATE balls SET count_paid_witnesses=? WHERE unit=?", [count_paid_witnesses, objUnitProps.unit], function(){
@@ -232,7 +234,7 @@ function buildPaidWitnesses(conn, objUnitProps, arrWitnesses, onDone){
 	var to_main_chain_index = objUnitProps.main_chain_index + constants.COUNT_MC_BALLS_FOR_PAID_WITNESSING;
 	
 	var t=Date.now();
-	graph.readDescendantUnitsByAuthorsBeforeMcIndex(conn, objUnitProps, arrWitnesses, to_main_chain_index, function(arrUnits){
+	graph.readDescendantUnitsByAuthorsBeforeMcIndex(conn, objUnitProps, arrWitnesses, to_main_chain_index, objDescendantsData, function(arrUnits){
 		rt+=Date.now()-t;
 		t=Date.now();
 		var force_index = (conf.storage === 'mysql') ? 'FORCE INDEX (PRIMARY)' : ''; // force mysql to use primary key on unit_authors

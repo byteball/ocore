@@ -257,52 +257,90 @@ function determineIfIncludedOrEqual(conn, earlier_unit, arrLaterUnits, handleRes
 }
 
 
-// excludes earlier unit
-function readDescendantUnitsByAuthorsBeforeMcIndex(conn, objEarlierUnitProps, arrAuthorAddresses, to_main_chain_index, handleUnits){
-	
-	var arrUnits = [];
-	var arrKnownUnits = [];
-	
-	function goDown(arrStartUnits){
-		profiler.start();
-		arrKnownUnits = arrKnownUnits.concat(arrStartUnits);
-		var indexMySQL = conf.storage == "mysql" ? "USE INDEX (PRIMARY)" : "";
-		conn.query(
-			"SELECT units.unit, unit_authors.address AS author_in_list \n\
-			FROM parenthoods \n\
-			JOIN units ON child_unit=units.unit \n\
-			LEFT JOIN unit_authors "+ indexMySQL + " ON unit_authors.unit=units.unit AND address IN(?) \n\
-			WHERE parent_unit IN(?) AND latest_included_mc_index<? AND main_chain_index<=?",
-			[arrAuthorAddresses, arrStartUnits, objEarlierUnitProps.main_chain_index, to_main_chain_index],
-			function(rows){
-				var arrNewStartUnits = [];
-				for (var i=0; i<rows.length; i++){
-					var objUnitProps = rows[i];
-					arrNewStartUnits.push(objUnitProps.unit);
-					if (objUnitProps.author_in_list)
-						arrUnits.push(objUnitProps.unit);
-				}
-				profiler.stop('mc-wc-descendants-goDown');
-				arrNewStartUnits = _.difference(arrNewStartUnits, arrKnownUnits);
-				(arrNewStartUnits.length > 0) ? goDown(arrNewStartUnits) : handleUnits(arrUnits);
-			}
-		);
-	}
-	
+// Loads everything that is needed to find the descendants of any unit of earlier_mci, authored by the given addresses:
+// - the units that include the MC unit at earlier_mci (and hence all units of this MCI) through the MC, their limci is earlier_mci or above;
+// - all parent->child links that a walk down from a unit of earlier_mci might follow: the children that include it 
+// only through direct parent links (their limci is below earlier_mci) and got their MCI by to_main_chain_index. 
+// Any descendant of a unit of earlier_mci has main_chain_index>=earlier_mci, the lower bound only helps to use the index.
+// The queries serve all units of the same MCI, the walks themselves are then done in memory
+async function readDescendantsDataForMci(conn, earlier_mci, arrAuthorAddresses, to_main_chain_index){
+	const indexMySQL = conf.storage == "mysql" ? "USE INDEX (PRIMARY)" : "";
 	profiler.start();
-	var indexMySQL = conf.storage == "mysql" ? "USE INDEX (PRIMARY)" : "";
-	conn.query( // _left_ join forces use of indexes in units
-		"SELECT unit FROM units "+db.forceIndex("byMcIndex")+" LEFT JOIN unit_authors " + indexMySQL + " USING(unit) \n\
-		WHERE latest_included_mc_index>=? AND main_chain_index>? AND main_chain_index<=? AND latest_included_mc_index<? AND address IN(?)", 
-		[objEarlierUnitProps.main_chain_index, objEarlierUnitProps.main_chain_index, to_main_chain_index, to_main_chain_index, arrAuthorAddresses],
-//        "SELECT unit FROM units WHERE latest_included_mc_index>=? AND main_chain_index<=?", 
-//        [objEarlierUnitProps.main_chain_index, to_main_chain_index],
-		function(rows){
-			arrUnits = rows.map(function(row) { return row.unit; });
-			profiler.stop('mc-wc-descendants-initial');
-			goDown([objEarlierUnitProps.unit]);
-		}
+	const mc_rows = await conn.query( // _left_ join forces use of indexes in units
+		`SELECT unit FROM units ${db.forceIndex("byMcIndex")} LEFT JOIN unit_authors ${indexMySQL} USING(unit)
+		WHERE latest_included_mc_index>=? AND main_chain_index>? AND main_chain_index<=? AND latest_included_mc_index<? AND address IN(?)`,
+		[earlier_mci, earlier_mci, to_main_chain_index, to_main_chain_index, arrAuthorAddresses]
 	);
+	const arrUnitsIncludingViaMc = mc_rows.map(row => row.unit);
+	profiler.stop('mc-wc-descendants-initial');
+	profiler.start();
+	const rows = await conn.query( // cross join fixes the join order: units by MCI first
+		`SELECT parent_unit, child_unit, unit_authors.address AS author_in_list
+		FROM units ${db.forceIndex("byMcIndex")}
+		CROSS JOIN parenthoods ON child_unit=units.unit
+		LEFT JOIN unit_authors ${indexMySQL} ON unit_authors.unit=units.unit AND address IN(?)
+		WHERE main_chain_index>=? AND main_chain_index<=? AND latest_included_mc_index<?`,
+		[arrAuthorAddresses, earlier_mci, to_main_chain_index, earlier_mci]
+	);
+	const assocChildren = new Map();
+	const authoredUnits = new Set();
+	for (const row of rows){
+		let arrChildren = assocChildren.get(row.parent_unit);
+		if (!arrChildren){
+			arrChildren = [];
+			assocChildren.set(row.parent_unit, arrChildren);
+		}
+		arrChildren.push(row.child_unit); // might be repeated if the child is co-authored by several listed addresses
+		if (row.author_in_list)
+			authoredUnits.add(row.child_unit);
+	}
+	profiler.stop('mc-wc-descendants-edges');
+	return { earlier_mci, to_main_chain_index, arrAuthorAddresses, arrUnitsIncludingViaMc, assocChildren, authoredUnits };
+}
+
+// excludes earlier unit
+// objDescendantsData is optional (can be omitted or null), pass the result of readDescendantsDataForMci to reuse it for several units of the same MCI
+function readDescendantUnitsByAuthorsBeforeMcIndex(conn, objEarlierUnitProps, arrAuthorAddresses, to_main_chain_index, objDescendantsData, handleUnits){
+	if (typeof objDescendantsData === 'function'){ // objDescendantsData omitted
+		handleUnits = objDescendantsData;
+		objDescendantsData = null;
+	}
+	if (!objDescendantsData)
+		return readDescendantsDataForMci(conn, objEarlierUnitProps.main_chain_index, arrAuthorAddresses, to_main_chain_index).then(function(objDescendantsData){
+			readDescendantUnitsByAuthorsBeforeMcIndex(conn, objEarlierUnitProps, arrAuthorAddresses, to_main_chain_index, objDescendantsData, handleUnits);
+		});
+	if (objDescendantsData.earlier_mci !== objEarlierUnitProps.main_chain_index || objDescendantsData.to_main_chain_index !== to_main_chain_index || objDescendantsData.arrAuthorAddresses !== arrAuthorAddresses)
+		throw Error("descendants data was loaded for different params");
+
+	// units that include the earlier unit only through direct parent links
+	function goDown(){
+		profiler.start();
+		const arrFoundUnits = [];
+		const knownUnits = new Set([objEarlierUnitProps.unit]);
+		let arrStartUnits = [objEarlierUnitProps.unit];
+		while (arrStartUnits.length > 0){
+			const arrNewStartUnits = [];
+			for (let i=0; i<arrStartUnits.length; i++){
+				const arrChildren = objDescendantsData.assocChildren.get(arrStartUnits[i]);
+				if (!arrChildren)
+					continue;
+				for (let j=0; j<arrChildren.length; j++){
+					const child_unit = arrChildren[j];
+					if (knownUnits.has(child_unit))
+						continue;
+					knownUnits.add(child_unit);
+					arrNewStartUnits.push(child_unit);
+					if (objDescendantsData.authoredUnits.has(child_unit))
+						arrFoundUnits.push(child_unit);
+				}
+			}
+			arrStartUnits = arrNewStartUnits;
+		}
+		profiler.stop('mc-wc-descendants-goDown');
+		return arrFoundUnits;
+	}
+
+	handleUnits(objDescendantsData.arrUnitsIncludingViaMc.concat(goDown()));
 }
 
 
@@ -392,6 +430,7 @@ exports.compareUnits = compareUnits;
 exports.determineIfIncluded = determineIfIncluded;
 exports.determineIfIncludedOrEqual = determineIfIncludedOrEqual;
 
+exports.readDescendantsDataForMci = readDescendantsDataForMci;
 exports.readDescendantUnitsByAuthorsBeforeMcIndex = readDescendantUnitsByAuthorsBeforeMcIndex;
 
 // used only in majority_witnessing.js which is not used itself
