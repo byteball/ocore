@@ -102,11 +102,11 @@ exports.includeKeySizesUpgradeMci = exports.bTestnet ? 1383500 : 5530000;
 exports.aa3UpgradeMci = exports.bTestnet ? 2291500 : 7810000;
 exports.v4UpgradeMci = exports.bTestnet ? 3522600 : 10968000;
 exports.tpsFeeRecipientsFixMci = exports.bTestnet ? 3909321 : 11985000;
-exports.pemCurvesFixMci = exports.bTestnet ? 3975000 : 12305000;
-exports.noPrivateAssetsWithConditionsUpgradeMci = exports.bTestnet ? 3975000 : 12305000;
-exports.bestParentPrefersOpUpgradeMci = exports.bTestnet ? 3975000 : 12305000;
-exports.hiddenAATriggersUpgradeMci = exports.bTestnet ? 4015000 : 12305000;
-exports.inclusiveWitnessedLevelUpgradeMci = exports.bTestnet ? 4015000 : 12306000;
+exports.pemCurvesFixMci = exports.bTestnet ? 3975000 : 12355000;
+exports.noPrivateAssetsWithConditionsUpgradeMci = exports.bTestnet ? 3975000 : 12355000;
+exports.bestParentPrefersOpUpgradeMci = exports.bTestnet ? 3975000 : 12355000;
+exports.hiddenAATriggersUpgradeMci = exports.bTestnet ? 4015000 : 12355000;
+exports.inclusiveWitnessedLevelUpgradeMci = exports.bTestnet ? 4015000 : 12356000;
 
 
 if (process.env.devnet) {
