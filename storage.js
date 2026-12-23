@@ -1758,7 +1758,7 @@ function updateMinRetrievableMciAfterStabilizingMci(conn, batch, _last_stable_mc
 		conn.query(
 			// 'JOIN messages' filters units that are not stripped yet
 			"SELECT DISTINCT unit, content_hash FROM units "+db.forceIndex('byMcIndex')+" CROSS JOIN messages USING(unit) \n\
-			WHERE main_chain_index<=? AND main_chain_index>=? AND sequence='final-bad'", 
+			WHERE main_chain_index<? AND main_chain_index>=? AND sequence='final-bad'", 
 			[min_retrievable_mci, prev_min_retrievable_mci],
 			function(unit_rows){
 				var arrQueries = [];
