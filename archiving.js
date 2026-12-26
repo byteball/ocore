@@ -1,6 +1,7 @@
 /*jslint node: true */
 "use strict";
 var db = require('./db.js');
+const mutex = require('./mutex.js');
 
 // in-memory holdover of joints we just voided (stripped final-bad units), so that for a while after pruning
 // we can still serve their full content to peers and recover from spends that raced the pruning locally
@@ -43,7 +44,16 @@ function purgeExpiredCachedPrunedJoints(){
 		if (assocCachedPrunedJoints[unit].expiry_ts < now)
 			delete assocCachedPrunedJoints[unit];
 }
-setInterval(purgeExpiredCachedPrunedJoints, PRUNED_JOINT_CACHE_TTL_ms);
+// Purge under the handleJoint lock: validation and writer both read this cache while holding that lock, so an entry
+// that validation relied on is guaranteed to still be here when writer looks it up.
+// This is the only place where entries are removed, don't expire them anywhere else (e.g. in the getters).
+async function purgeExpiredCachedPrunedJointsUnderLock(){
+	const unlock = await mutex.lock(['handleJoint']);
+	purgeExpiredCachedPrunedJoints();
+	unlock();
+}
+
+setInterval(purgeExpiredCachedPrunedJointsUnderLock, PRUNED_JOINT_CACHE_TTL_ms);
 
 
 function generateQueriesToArchiveJoint(conn, objJoint, reason, arrQueries, cb){

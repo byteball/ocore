@@ -15,6 +15,7 @@ var eventBus = require('./event_bus.js');
 var profiler = require('./profiler.js');
 var breadcrumbs = require('./breadcrumbs.js');
 var kvstore = require('./kvstore.js');
+const archiving = require('./archiving.js');
 
 var bCordova = (typeof window === 'object' && window.cordova);
 
@@ -305,6 +306,13 @@ async function saveJoint(objJoint, objValidationState, preCommitCallback, onDone
 				function(rows){
 					if (rows.length > 1)
 						throw Error("multiple src outputs found");
+					if (rows.length === 0 && !conf.bLight){
+						// the src unit might be a stripped final-bad unit whose outputs are already deleted, validation used the cached output too.
+						// The cache is purged only under the handleJoint lock, which we are holding since before validation
+						const objCachedOutput = archiving.getCachedOutput(input.unit, input.message_index, input.output_index);
+						if (objCachedOutput)
+							rows = [objCachedOutput];
+					}
 					if (rows.length === 0){
 						if (conf.bLight) // it's normal that a light client doesn't store the previous output
 							return handleAddress(null);
