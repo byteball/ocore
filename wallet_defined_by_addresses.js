@@ -277,15 +277,18 @@ function includesMyDeviceAddress(assocSignersByPath){
 }
 
 // Checks if any of my payment addresses is mentioned.
-// It is possible that my device address is not mentioned in the definition if I'm a member of multisig address, one of my cosigners is mentioned instead
+// The signers map is supplied by the peer, and its device addresses are not trusted: the peer must not decide which device signs for my addresses.
+// - at my own address (or a shared address I hold), the device is rewritten to mine unless it is a known signer of that address and my device is also named at one of my addresses
+//   (if my device is not named at all, I'm a member of multisig address and one of my cosigners is mentioned instead, e.g. when the map was forwarded by a cosigner)
+// - a path without an address (merkle or secret) belongs to the branch it stands in: it is mine if one of my addresses is in the same branch
+// - a map that names my device anywhere else is rejected
 function determineIfIncludesMeAndRewriteDeviceAddress(assocSignersByPath, handleResult){
+	const my_device_address = device.getMyDeviceAddress();
+	const isAddressless = signerInfo => !signerInfo.address || signerInfo.address === 'secret';
 	var assocMemberAddresses = {};
-	var bHasMyDeviceAddress = false;
 	for (var signing_path in assocSignersByPath){
 		var signerInfo = assocSignersByPath[signing_path];
-		if (signerInfo.device_address === device.getMyDeviceAddress())
-			bHasMyDeviceAddress = true;
-		if (signerInfo.address)
+		if (!isAddressless(signerInfo))
 			assocMemberAddresses[signerInfo.address] = true;
 	}
 	var arrMemberAddresses = Object.keys(assocMemberAddresses);
@@ -297,19 +300,43 @@ function determineIfIncludesMeAndRewriteDeviceAddress(assocSignersByPath, handle
 		SELECT shared_address AS address, 'shared' AS type FROM shared_addresses WHERE shared_address IN(?)", 
 		[arrMemberAddresses, arrMemberAddresses],
 		function(rows){
-		//	handleResult(rows.length === arrMyMemberAddresses.length ? null : "Some of my member addresses not found");
 			if (rows.length === 0)
 				return handleResult("I am not a member of this shared address");
-			var arrMyMemberAddresses = rows.filter(function(row){ return (row.type === 'my'); }).map(function(row){ return row.address; });
-			// rewrite device address for my addresses
-			if (!bHasMyDeviceAddress){
-				for (var signing_path in assocSignersByPath){
-					var signerInfo = assocSignersByPath[signing_path];
-					if (signerInfo.address && arrMyMemberAddresses.indexOf(signerInfo.address) >= 0)
-						signerInfo.device_address = device.getMyDeviceAddress();
+			const arrMyAddresses = rows.map(row => row.address); // both my own addresses and shared addresses I hold
+			// devices that are known to sign for my addresses
+			db.query(
+				`SELECT address, device_address
+				FROM my_addresses
+				JOIN wallet_signing_paths USING(wallet)
+				WHERE address IN(?)
+				UNION
+				SELECT shared_address AS address, device_address
+				FROM shared_address_signing_paths
+				WHERE shared_address IN(?)`,
+				[arrMyAddresses, arrMyAddresses],
+				function(device_rows){
+					const isKnownSigner = (address, device_address) => device_rows.some(row => row.address === address && row.device_address === device_address);
+					const arrMyPaths = Object.keys(assocSignersByPath).filter(path => arrMyAddresses.indexOf(assocSignersByPath[path].address) >= 0);
+					const bMyDeviceNamedAtMyAddress = arrMyPaths.some(path => assocSignersByPath[path].device_address === my_device_address);
+					// 'r.0.1.0' => 'r.0.1.': all paths in the same branch as the address start with this prefix
+					const arrMyBranchPrefixes = arrMyPaths.map(path => path.replace(/[^.]+$/, ''));
+					for (let signing_path in assocSignersByPath){
+						const signerInfo = assocSignersByPath[signing_path];
+						const bMine = isAddressless(signerInfo)
+							? arrMyBranchPrefixes.some(prefix => signing_path.startsWith(prefix))
+							: arrMyAddresses.indexOf(signerInfo.address) >= 0;
+						if (!bMine){
+							if (signerInfo.device_address === my_device_address)
+								return handleResult("my device is named at path " + signing_path + " which is not mine");
+							continue;
+						}
+						const bKeepCosigner = !isAddressless(signerInfo) && bMyDeviceNamedAtMyAddress && isKnownSigner(signerInfo.address, signerInfo.device_address);
+						if (!bKeepCosigner)
+							signerInfo.device_address = my_device_address;
+					}
+					handleResult();
 				}
-			}
-			handleResult();
+			);
 		}
 	);
 }
