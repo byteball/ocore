@@ -629,12 +629,14 @@ function readSharedAddressCosigners(shared_address, handleCosigners){
 		FROM shared_address_signing_paths \n\
 		JOIN shared_addresses USING(shared_address) \n\
 		LEFT JOIN correspondent_devices USING(device_address) \n\
-		WHERE shared_address=? AND device_address!=?",
-		[shared_address, device.getMyDeviceAddress()],
+		WHERE shared_address=?",
+		[shared_address],
 		function(rows){
-			if (rows.length === 0)
-				throw Error("no cosigners found for shared address "+shared_address);
-			handleCosigners(rows);
+			// my own device is in the rows too, it is filtered out after taking creation_ts.
+			// There can be no cosigners left: a shared address can name only my own device, e.g. a time lock for one person
+			const creation_ts = rows.length > 0 ? rows[0].creation_ts : null;
+			const my_device_address = device.getMyDeviceAddress();
+			handleCosigners(rows.filter(row => row.device_address !== my_device_address), creation_ts);
 		}
 	);
 }
