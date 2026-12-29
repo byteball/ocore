@@ -1260,10 +1260,10 @@ function handleJoint(ws, objJoint, bSaved, bPosted, callbacks){
 					unlock();
 				},
 				ifOk: async function(objValidationState, validation_unlock){
-					clearHost();
 					if (objJoint.unsigned)
 						throw Error("ifOk() unsigned");
 					if (bPosted && objValidationState.sequence !== 'good') {
+						clearHost();
 						validation_unlock();
 						callbacks.ifUnitError("The transaction would be non-serial (a double spend)");
 						delete assocUnitsInWork[unit];
@@ -1284,6 +1284,8 @@ function handleJoint(ws, objJoint, bSaved, bPosted, callbacks){
 							await aa_composer.dryRunPrimaryAATrigger(trigger, address, JSON.parse(definition));
 						}
 					}
+					// clear only after the dry run: if it crashes, we block the peer that sent us this unit
+					clearHost();
 					writer.saveJoint(objJoint, objValidationState, null, function(){
 						validation_unlock();
 						callbacks.ifOk();
