@@ -1274,7 +1274,7 @@ function handleJoint(ws, objJoint, bSaved, bPosted, callbacks){
 					}
 					if (conf.bDryRunNewTriggers && !conf.bLight && !objJoint.ball && objValidationState.count_primary_aa_triggers) {
 						const outputAddresses = objJoint.unit.messages
-							.filter(msg => msg.app === 'payment')
+							.filter(msg => msg.app === 'payment' && msg.payload)
 							.reduce((acc, msg) => acc.concat(msg.payload.outputs.map(output => output.address)), []);
 						const rows = await db.query("SELECT address, definition FROM aa_addresses WHERE address IN (?)", [outputAddresses]);
 						for (let { address, definition } of rows) {
