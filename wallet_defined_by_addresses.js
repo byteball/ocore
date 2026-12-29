@@ -241,7 +241,8 @@ function addNewSharedAddress(address, arrDefinition, assocSignersByPath, bForwar
 	db.query(
 		"INSERT "+db.getIgnore()+" INTO shared_addresses (shared_address, definition) VALUES (?,?)", 
 		[address, JSON.stringify(arrDefinition)], 
-		function(){
+		res => {
+			const bNew = res.affectedRows > 0; // otherwise the address was already known here
 			var arrQueries = [];
 			for (var signing_path in assocSignersByPath){
 				var signerInfo = assocSignersByPath[signing_path];
@@ -259,7 +260,10 @@ function addNewSharedAddress(address, arrDefinition, assocSignersByPath, bForwar
 					db.query("INSERT " + db.getIgnore() + " INTO unprocessed_addresses (address) VALUES (?)", [address], onDone);
 				} else if (onDone)
 					onDone();
-				if (!bForwarded)
+				// bForwarded is set by the sender who can be anybody, including a counterparty who wants my cosigners to stay unaware of the address.
+				// It is not trusted to suppress forwarding of an address that is new to me.
+				// Forwarded messages always carry bForwarded=true, and an already known address is not forwarded again when it comes with bForwarded, so there are no loops.
+				if (bNew || !bForwarded)
 					forwardNewSharedAddressToCosignersOfMyMemberAddresses(address, arrDefinition, assocSignersByPath);
 			
 			});
@@ -345,7 +349,7 @@ function forwardNewSharedAddressToCosignersOfMyMemberAddresses(address, arrDefin
 	var assocMyMemberAddresses = {};
 	for (var signing_path in assocSignersByPath){
 		var signerInfo = assocSignersByPath[signing_path];
-		if (signerInfo.device_address === device.getMyDeviceAddress() && signerInfo.address)
+		if (signerInfo.address) // the query below selects only my addresses, whatever device the signers map names at them
 			assocMyMemberAddresses[signerInfo.address] = true;
 	}
 	var arrMyMemberAddresses = Object.keys(assocMyMemberAddresses);

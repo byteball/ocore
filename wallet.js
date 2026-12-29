@@ -964,7 +964,18 @@ setInterval(() => {
 			delete handledChainsCache[cache_key];
 }, 3600 * 1000); // clear cache every hour
 
+// body.forwarded is set by the sender who can be anybody, including a payer who wants my other devices to stay unaware of the payment.
+// It is fully trusted only when it comes from one of my cosigners. When it comes from anybody else, the chains are still forwarded to my cosigners,
+// who receive them from a cosigner and don't forward them further, so there are no loops.
 function handlePrivatePaymentChains(ws, body, from_address, callbacks){
+	if (!body.forwarded || !from_address)
+		return handlePrivatePaymentChainsFromSender(ws, body, from_address, false, callbacks);
+	db.query("SELECT 1 FROM extended_pubkeys WHERE device_address=? LIMIT 1", [from_address], rows => {
+		handlePrivatePaymentChainsFromSender(ws, body, from_address, rows.length === 0, callbacks);
+	});
+}
+
+function handlePrivatePaymentChainsFromSender(ws, body, from_address, bForwardedByNonCosigner, callbacks){
 	var arrChains = body.chains;
 	if (!ValidationUtils.isNonemptyArray(arrChains))
 		return callbacks.ifError("no chains found");
@@ -1024,6 +1035,12 @@ function handlePrivatePaymentChains(ws, body, from_address, callbacks){
 				var arrAuthorAddresses = rows.map(function(row){ return row.address; });
 				// if the addresses are not shared, it doesn't forward anything
 				forwardPrivateChainsToOtherMembersOfSharedAddresses(arrChains, arrAuthorAddresses, from_address, true);
+			});
+		}
+		else if (bForwardedByNonCosigner){
+			let arrUnits = arrChains.map(arrPrivateElements => arrPrivateElements[0].unit);
+			db.query("SELECT address FROM unit_authors WHERE unit IN(?)", [arrUnits], rows => {
+				forwardPrivateChainsToMyCosignersOfAddresses(arrChains, rows.map(row => row.address));
 			});
 		}
 		profiler.print();
@@ -1086,25 +1103,41 @@ function handlePrivatePaymentChains(ws, body, from_address, callbacks){
 			// forward the chains to other members of output addresses
 			if (!body.forwarded)
 				forwardPrivateChainsToOtherMembersOfOutputAddresses(arrChains, true);
+			else if (bForwardedByNonCosigner)
+				forwardPrivateChainsToMyCosignersOfAddresses(arrChains, getOutputAddressesOfPrivateChains(arrChains));
 		}
 	);
 }
 
-
-function forwardPrivateChainsToOtherMembersOfOutputAddresses(arrChains, bForwarded, conn, onSaved){
-	console.log("forwardPrivateChainsToOtherMembersOfOutputAddresses", arrChains);
-	var assocOutputAddresses = {};
-	arrChains.forEach(function(arrPrivateElements){
-		var objHeadPrivateElement = arrPrivateElements[0];
-		var payload = objHeadPrivateElement.payload;
-		payload.outputs.forEach(function(output){
+function getOutputAddressesOfPrivateChains(arrChains){
+	let assocOutputAddresses = {};
+	arrChains.forEach(arrPrivateElements => {
+		let objHeadPrivateElement = arrPrivateElements[0];
+		objHeadPrivateElement.payload.outputs.forEach(output => {
 			if (output.address)
 				assocOutputAddresses[output.address] = true;
 		});
 		if (objHeadPrivateElement.output && objHeadPrivateElement.output.address)
 			assocOutputAddresses[objHeadPrivateElement.output.address] = true;
 	});
-	var arrOutputAddresses = Object.keys(assocOutputAddresses);
+	return Object.keys(assocOutputAddresses);
+}
+
+// forwards only to my own cosigners: the devices that share my wallets that hold the addresses, directly or as members of shared addresses
+function forwardPrivateChainsToMyCosignersOfAddresses(arrChains, arrAddresses){
+	if (arrAddresses.length === 0)
+		return;
+	walletDefinedByAddresses.readAllControlAddresses(db, arrAddresses, arrControlAddresses => {
+		walletDefinedByKeys.readDeviceAddressesControllingPaymentAddresses(db, _.union(arrAddresses, arrControlAddresses), arrDeviceAddresses => {
+			walletGeneral.forwardPrivateChainsToDevices(arrDeviceAddresses, arrChains, true, db, () => {});
+		});
+	});
+}
+
+
+function forwardPrivateChainsToOtherMembersOfOutputAddresses(arrChains, bForwarded, conn, onSaved){
+	console.log("forwardPrivateChainsToOtherMembersOfOutputAddresses", arrChains);
+	var arrOutputAddresses = getOutputAddressesOfPrivateChains(arrChains);
 	console.log("output addresses", arrOutputAddresses);
 	conn = conn || db;
 	if (!onSaved)
