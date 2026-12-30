@@ -232,6 +232,20 @@ function validate(objJoint, callbacks, external_conn) {
 				return callbacks.ifUnitError("invalid payload_location: " + m.payload_location);
 			if (!isStringOfLength(m.payload_hash, constants.HASH_LENGTH))
 				return callbacks.ifUnitError("wrong payload hash size");
+			// payload_uri is not covered by the unit hash but is counted in payload_commission (which is not covered either).
+			// Check it before the size and balance checks, otherwise a tampered copy of a valid unit would fail them with a unit error and get the valid unit blacklisted
+			if (m.payload_location === "uri") {
+				if (!isStringOfLength(m.payload_uri_hash, constants.HASH_LENGTH)) // covered by the unit hash, hence a unit error
+					return callbacks.ifUnitError("wrong length of payload uri hash");
+				if (typeof m.payload_uri !== "string")
+					return callbacks.ifJointError("no payload uri");
+				if (m.payload_uri.length > 500)
+					return callbacks.ifJointError("payload_uri too long");
+				if (objectHash.getBase64Hash(m.payload_uri) !== m.payload_uri_hash)
+					return callbacks.ifJointError("wrong payload_uri hash");
+			}
+			else if ("payload_uri" in m)
+				return callbacks.ifJointError("must not contain payload_uri");
 			if (m.payload_location !== "inline") {
 				if ("payload" in m)
 					return callbacks.ifJointError("payload must be absent when payload_location is not inline");
