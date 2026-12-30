@@ -499,6 +499,9 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 					return callbacks.ifError("wrong contract hash");
 				if (!/^\d{4}\-\d{2}\-\d{2} \d{2}:\d{2}:\d{2}$/.test(body.creation_date))
 					return callbacks.ifError("wrong contract creation date");
+				// the cosigner is not trusted to name the address of the contract
+				if (body.shared_address && !prosaic_contract.isSharedAddressOfContract(body, body.shared_address))
+					return callbacks.ifError("shared_address is not derived from the contract");
 				db.query("SELECT 1 FROM my_addresses \n\
 						JOIN wallet_signing_paths USING(wallet)\n\
 						WHERE my_addresses.address=? AND wallet_signing_paths.device_address=?",[body.my_address, from_address],
@@ -676,15 +679,29 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 					return callbacks.ifError("wrong contract creation date");
 				if (body.status !== 'accepted')
 					return callbacks.ifError("contract status is not accepted");
+				if (body.asset && !ValidationUtils.isValidBase64(body.asset, constants.HASH_LENGTH))
+					return callbacks.ifError("wrong asset");
+				if (body.shared_address && !ValidationUtils.isValidAddress(body.shared_address))
+					return callbacks.ifError("shared_address is not valid in contract");
 				db.query("SELECT 1 FROM my_addresses \n\
 						JOIN wallet_signing_paths USING(wallet)\n\
 						WHERE my_addresses.address=? AND wallet_signing_paths.device_address=?",[body.my_address, from_address],
 					function(rows) {
 						if (!rows.length)
 							return callbacks.ifError("contract does not contain my address shared with your device");
-						body.me_is_cosigner = true;
-						arbiter_contract.store(body, true);
-						callbacks.ifOk();
+						const storeContract = () => {
+							body.me_is_cosigner = true;
+							arbiter_contract.store(body, true);
+							callbacks.ifOk();
+						};
+						if (!body.shared_address)
+							return storeContract();
+						// the cosigner is not trusted to name the address of the contract
+						arbiter_contract.checkSharedAddress(body, body.shared_address, err => {
+							if (err)
+								return callbacks.ifError(err);
+							storeContract();
+						});
 					}
 				);
 				break;

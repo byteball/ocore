@@ -137,6 +137,12 @@ function deriveSharedAddress(contract, bOfferor) {
 	return { arrDefinition, assocSignersByPath };
 }
 
+// Checks that the shared address received from a cosigner together with the contract is derived from this contract.
+// We don't know whether our wallet is the offeror or the acceptor, hence we try both.
+function isSharedAddressOfContract(contract, shared_address) {
+	return [true, false].some(bOfferor => objectHash.getChash160(deriveSharedAddress(contract, bOfferor).arrDefinition) === shared_address);
+}
+
 function handleReceivedSharedAddress(contract, shared_address, retry_count = 0) {
 	console.log(`received shared address ${shared_address} for prosaic contract ${contract.hash} from peer`);
 	db.query("SELECT 1 FROM shared_addresses WHERE shared_address=?", [shared_address], function (rows) {
@@ -188,5 +194,6 @@ exports.getHash = getHash;
 exports.getHashV1 = getHashV1;
 exports.share = share;
 exports.deriveSharedAddress = deriveSharedAddress;
+exports.isSharedAddressOfContract = isSharedAddressOfContract;
 exports.handleReceivedSharedAddress = handleReceivedSharedAddress;
 exports.handleReceivedSigningUnit = handleReceivedSigningUnit;

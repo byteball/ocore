@@ -451,8 +451,12 @@ function getAllMyCosigners(hash, cb) {
 		});
 }
 
-function deriveSharedAddress(hash, bOfferor, cb) {
-	getByHash(hash, function (contract) {
+// the 1st parameter is either the hash of a stored contract or the contract object itself
+function deriveSharedAddress(hash_or_contract, bOfferor, cb) {
+	const readContract = typeof hash_or_contract === "object"
+		? handleContract => handleContract(hash_or_contract)
+		: handleContract => getByHash(hash_or_contract, handleContract);
+	readContract(contract => {
 		const offeror_address = bOfferor ? contract.my_address : contract.peer_address;
 		const acceptor_address = bOfferor ? contract.peer_address : contract.my_address;
 		const offeror_is_payer = bOfferor ? contract.me_is_payer : !contract.me_is_payer;
@@ -625,6 +629,36 @@ function createSharedAddressAndPostUnit(hash, walletInstance, cb) {
 					});
 				});
 			}
+		});
+	});
+}
+
+// Checks that the shared address received from a cosigner together with the contract is derived from this contract.
+// We don't know whether our wallet is the offeror or the acceptor, hence we try both.
+// It can fail if we cannot get the arbstore info, the caller should not accept the address then.
+function checkSharedAddress(contract, shared_address, cb) {
+	let bDone = false;
+	const finish = err => {
+		if (bDone)
+			return;
+		bDone = true;
+		clearTimeout(timer);
+		cb(err);
+	};
+	// we are called while holding the lock on messages from hub and the request to arbstore has no timeout of its own
+	const timer = setTimeout(finish, 20000, "timed out while deriving the shared address of contract " + contract.hash);
+	const check = (bOfferor, onMismatch) => {
+		deriveSharedAddress(contract, bOfferor, (err, arrDefinition) => {
+			if (err)
+				return finish("failed to derive the shared address of contract " + contract.hash + ": " + err);
+			if (objectHash.getChash160(arrDefinition) === shared_address)
+				return finish();
+			onMismatch();
+		});
+	};
+	check(true, () => {
+		check(false, () => {
+			finish("shared address " + shared_address + " is not derived from contract " + contract.hash);
 		});
 	});
 }
@@ -1010,6 +1044,7 @@ exports.getAllByArbiterAddress = getAllByArbiterAddress;
 exports.getAllByPeerAddress = getAllByPeerAddress;
 exports.getAllMyCosigners = getAllMyCosigners;
 exports.createSharedAddressAndPostUnit = createSharedAddressAndPostUnit;
+exports.checkSharedAddress = checkSharedAddress;
 exports.handleReceivedSharedAddress = handleReceivedSharedAddress;
 exports.handleReceivedSigningUnit = handleReceivedSigningUnit;
 exports.shareUpdateToPeer = shareUpdateToPeer;
