@@ -1542,6 +1542,18 @@ function validateAuthor(conn, objAuthor, objUnit, objValidationState, callback){
 
 function validateMessages(conn, arrMessages, objUnit, objValidationState, callback){
 	console.log("validateMessages "+objUnit.unit);
+	// data of temp_data is not covered by the unit hash, but null or falsy data is counted in payload_commission (which is not covered either).
+	// Check it before the balance of the base payment is checked, otherwise a tampered copy of a valid unit would fail the balance check with a unit error and get the valid unit blacklisted
+	if (!objValidationState.bAA) {
+		for (let { app, payload } of arrMessages) {
+			if (app !== "temp_data" || typeof payload !== "object" || payload === null || !("data" in payload))
+				continue;
+			if (payload.data === null)
+				return callback(createJointError("null data"));
+			if (!payload.data && (objValidationState.last_ball_mci >= constants.pemCurvesFixMci || !objValidationState.hasBall && storage.getMinRetrievableMci() >= constants.pemCurvesFixMci))
+				return callback(createJointError("falsy temp data: " + payload.data));
+		}
+	}
 	let arrSortedMessages = arrMessages.map((objMessage, message_index) => ({ objMessage, message_index })); // shallow copy preserving the original indexes
 
 	arrSortedMessages.sort(({ objMessage: a }, { objMessage: b }) => {
