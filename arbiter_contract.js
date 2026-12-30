@@ -91,9 +91,11 @@ function setField(hash, field, value, cb, skipSharing) {
 function store(objContract, bFromCosigner, cb) { // contracts shared by cosigners are trusted to reflect their true status
 	const me_is_cosigner = bFromCosigner ? 1 : 0;
 	const status = bFromCosigner ? (objContract.status || status_PENDING) : status_PENDING;
+	// contracts received from the peer are always incoming, for contracts shared by cosigners the caller determines whether our wallet is the acceptor
+	const is_incoming = bFromCosigner && objContract.is_incoming === false ? 0 : 1;
 	var fields = "(hash, peer_address, peer_device_address, my_address, arbiter_address, me_is_payer, my_party_name, peer_party_name, amount, asset, is_incoming, creation_date, ttl, status, title, text, peer_pairing_code, peer_contact_info, my_pairing_code, my_contact_info, me_is_cosigner";
 	var placeholders = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
-	var values = [objContract.hash, objContract.peer_address, objContract.peer_device_address, objContract.my_address, objContract.arbiter_address, objContract.me_is_payer ? 1 : 0, objContract.my_party_name, objContract.peer_party_name, objContract.amount, objContract.asset, 1, objContract.creation_date, objContract.ttl, status, objContract.title, objContract.text, objContract.peer_pairing_code, objContract.peer_contact_info, objContract.my_pairing_code, objContract.my_contact_info, me_is_cosigner];
+	var values = [objContract.hash, objContract.peer_address, objContract.peer_device_address, objContract.my_address, objContract.arbiter_address, objContract.me_is_payer ? 1 : 0, objContract.my_party_name, objContract.peer_party_name, objContract.amount, objContract.asset, is_incoming, objContract.creation_date, objContract.ttl, status, objContract.title, objContract.text, objContract.peer_pairing_code, objContract.peer_contact_info, objContract.my_pairing_code, objContract.my_contact_info, me_is_cosigner];
 	if (bFromCosigner) {
 		if (objContract.shared_address) {
 			fields += ", shared_address";
@@ -634,16 +636,16 @@ function createSharedAddressAndPostUnit(hash, walletInstance, cb) {
 }
 
 // Checks that the shared address received from a cosigner together with the contract is derived from this contract.
-// We don't know whether our wallet is the offeror or the acceptor, hence we try both.
+// We don't know whether our wallet is the offeror or the acceptor, hence we try both and return in bOfferor which one matched.
 // It can fail if we cannot get the arbstore info, the caller should not accept the address then.
 function checkSharedAddress(contract, shared_address, cb) {
 	let bDone = false;
-	const finish = err => {
+	const finish = (err, bOfferor) => {
 		if (bDone)
 			return;
 		bDone = true;
 		clearTimeout(timer);
-		cb(err);
+		cb(err, bOfferor);
 	};
 	// we are called while holding the lock on messages from hub and the request to arbstore has no timeout of its own
 	const timer = setTimeout(finish, 20000, "timed out while deriving the shared address of contract " + contract.hash);
@@ -652,7 +654,7 @@ function checkSharedAddress(contract, shared_address, cb) {
 			if (err)
 				return finish("failed to derive the shared address of contract " + contract.hash + ": " + err);
 			if (objectHash.getChash160(arrDefinition) === shared_address)
-				return finish();
+				return finish(null, bOfferor);
 			onMismatch();
 		});
 	};

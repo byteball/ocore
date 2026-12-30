@@ -697,12 +697,16 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 							arbiter_contract.store(body, true);
 							callbacks.ifOk();
 						};
-						if (!body.shared_address)
+						// the acceptor shares the contract before the shared address is created, the offeror after
+						if (!body.shared_address) {
+							body.is_incoming = true;
 							return storeContract();
+						}
 						// the cosigner is not trusted to name the address of the contract
-						arbiter_contract.checkSharedAddress(body, body.shared_address, err => {
+						arbiter_contract.checkSharedAddress(body, body.shared_address, (err, bOfferor) => {
 							if (err)
 								return callbacks.ifError(err);
+							body.is_incoming = !bOfferor;
 							storeContract();
 						});
 					}
