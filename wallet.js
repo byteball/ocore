@@ -683,6 +683,9 @@ function handleMessageFromHub(ws, json, device_pubkey, bIndirectCorrespondent, c
 					return callbacks.ifError("wrong asset");
 				if (body.shared_address && !ValidationUtils.isValidAddress(body.shared_address))
 					return callbacks.ifError("shared_address is not valid in contract");
+				// contracts are shared before their signing unit is posted, the unit comes later in arbiter_contract_update where it is checked
+				if (body.unit)
+					return callbacks.ifError("unit must not be submitted in shared contract");
 				db.query("SELECT 1 FROM my_addresses \n\
 						JOIN wallet_signing_paths USING(wallet)\n\
 						WHERE my_addresses.address=? AND wallet_signing_paths.device_address=?",[body.my_address, from_address],
