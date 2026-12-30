@@ -491,6 +491,9 @@ function validateWalletDefinitionTemplate(arrWalletDefinitionTemplate, from_addr
 	catch (e) {
 		return handleResult("failed to get device addresses of new wallet: " + e.toString());
 	}
+	// a device that holds several signing paths could satisfy a multisig threshold alone
+	if (_.uniq(arrDeviceAddresses).length !== arrDeviceAddresses.length)
+		return handleResult("duplicate device address in definition template");
 	if (arrDeviceAddresses.indexOf(device.getMyDeviceAddress()) === - 1)
 		return handleResult("my device address not mentioned in the definition");
 	if (arrDeviceAddresses.indexOf(from_address) === - 1)
