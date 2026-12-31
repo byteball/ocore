@@ -2382,7 +2382,12 @@ function sendMultiPayment(opts, handleResult)
 				// iterate over all generated textcoin addresses
 				for (var orig_address in assocAddresses) {
 					var new_address = assocAddresses[orig_address];
-					const tps_fee = 2 * (await composer.estimateTpsFee([new_address], [new_address]));
+					const estimated_tps_fee = await composer.estimateTpsFee([new_address], [new_address]);
+					// the estimate comes from the light vendor in light wallets and gets added to the output, where the composer's max_fee_ratio check doesn't see it
+					const max_tps_fee = (opts.max_fee_ratio || conf.max_fee_ratio || 100) * constants.TEXTCOIN_CLAIM_FEE;
+					if (estimated_tps_fee > max_tps_fee)
+						throw Error(`tps fee ${estimated_tps_fee} for claiming the textcoin is too high, max ${max_tps_fee}`);
+					const tps_fee = 2 * estimated_tps_fee;
 					console.log(`will add tps fee ${tps_fee} to the textcoin`);
 					var _addAssetFees = function() {
 						var asset_fees = objAsset && objAsset.fixed_denominations ? indivisibleAssetFeesByAddress[new_address] : constants.TEXTCOIN_ASSET_CLAIM_FEE;
@@ -2548,7 +2553,11 @@ function sendMultiPayment(opts, handleResult)
 						},
 						function(cb) { // add fees
 							const addFeesToParamsCb = util.callbackify(addFeesToParams);
-							addFeesToParamsCb(objAsset, cb);
+							addFeesToParamsCb(objAsset, err => {
+								if (err)
+									handleResult(err.toString());
+								cb(err);
+							});
 						},
 						function(cb) { // send payment
 							if (objAsset.fixed_denominations){ // indivisible
@@ -2577,7 +2586,12 @@ function sendMultiPayment(opts, handleResult)
 					else
 						params.outputs = base_outputs || [];
 					params.outputs.push({address: change_address, amount: 0});
-					await addFeesToParams();
+					try {
+						await addFeesToParams();
+					}
+					catch (e) {
+						return handleResult(e.toString());
+					}
 				}
 				composer.composeAndSaveMinimalJoint(params);
 			}
