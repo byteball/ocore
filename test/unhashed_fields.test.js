@@ -111,3 +111,32 @@ test('a malformed payload_uri_hash is a unit error as it is covered by the unit 
 	t.deepEqual(getEarlyError(objUnit), { type: 'unit', error: 'wrong length of payload uri hash' });
 	t.deepEqual(getEarlyError(tamper(objUnit, 2, 'x'.repeat(5e6))), { type: 'unit', error: 'wrong length of payload uri hash' });
 });
+
+test('falsy temp data that pushes the unit over the size limit is a joint error, never a unit error', t => {
+	// temp_data without data, which is allowed after the data is purged
+	const temp_data = { data_length: 8, data_hash: objectHash.getBase64Hash(0, true) };
+	const temp_data_message = { app: 'temp_data', payload_location: 'inline', payload_hash: objectHash.getBase64Hash(temp_data, true), payload: temp_data };
+	const getSize = objUnit => objUnit.headers_commission + objUnit.payload_commission;
+	const composeWithFiller = filler_length => {
+		const filler = { text: 'x'.repeat(filler_length) };
+		const objUnit = composeUnit(temp_data_message);
+		objUnit.messages.push({ app: 'data', payload_location: 'inline', payload_hash: objectHash.getBase64Hash(filler, true), payload: filler });
+		objUnit.payload_commission = objectLength.getTotalPayloadSize(objUnit);
+		objUnit.unit = objectHash.getUnitHash(objUnit);
+		return objUnit;
+	};
+	const objUnit = composeWithFiller(constants.MAX_UNIT_LENGTH - getSize(composeWithFiller(0)));
+	t.true(getSize(objUnit) <= constants.MAX_UNIT_LENGTH && getSize(objUnit) > constants.MAX_UNIT_LENGTH - 12);
+	t.deepEqual(getEarlyError(objUnit), {});
+	// a unit that is too large without any falsy temp data is still a unit error
+	t.deepEqual(getEarlyError(composeWithFiller(constants.MAX_UNIT_LENGTH)), { type: 'unit', error: 'unit too large' });
+
+	for (let data of [0, false, '', null]) {
+		const copy = JSON.parse(JSON.stringify(objUnit));
+		copy.messages[2].payload.data = data;
+		copy.payload_commission = objectLength.getTotalPayloadSize(copy);
+		t.is(objectHash.getUnitHash(copy), objUnit.unit);
+		t.true(getSize(copy) > constants.MAX_UNIT_LENGTH);
+		t.deepEqual(getEarlyError(copy), { type: 'joint', error: 'unit too large' });
+	}
+});

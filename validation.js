@@ -289,8 +289,12 @@ function validate(objJoint, callbacks, external_conn) {
 		catch (e) {
 			return callbacks.ifJointError("failed to calculate payload commission: " + e);
 		}
-		if (objUnit.headers_commission + objUnit.payload_commission > constants.MAX_UNIT_LENGTH && !bGenesis && !bAA)
-			return callbacks.ifUnitError("unit too large");
+		if (objUnit.headers_commission + objUnit.payload_commission > constants.MAX_UNIT_LENGTH && !bGenesis && !bAA) {
+			// null or falsy data of temp_data is not covered by the unit hash but is counted in the size, it will be rejected with a joint error in validateMessages().
+			// A unit error here would get a valid unit blacklisted if such data is added to its copy
+			const bFalsyTempData = objUnit.messages.some(m => m.app === "temp_data" && typeof m.payload === "object" && m.payload !== null && "data" in m.payload && !m.payload.data);
+			return bFalsyTempData ? callbacks.ifJointError("unit too large") : callbacks.ifUnitError("unit too large");
+		}
 	}
 	
 	if (!isNonemptyArray(objUnit.authors))
