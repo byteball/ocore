@@ -20,6 +20,8 @@ var isValidValue = require('./common.js').isValidValue;
 
 var hasOwnProperty = ValidationUtils.hasOwnProperty;
 
+let sync_depth = 0; // the number of evaluate() calls on the call stack now, over all formulas
+
 function validateDataFeed(params) {
 	var complexity = 1;
 	if (params.oracles && params.feed_name) {
@@ -267,7 +269,20 @@ exports.validate = function (opts, callback) {
 	let depth = 0;
 	let errorLocation = null;
 
+	// count restarts in every formula, and formulas start from within each other's callbacks, so also limit the total depth of the stack
 	function evaluate(arr, cb, bTopLevel) {
+		if (sync_depth >= 100)
+			return (typeof setImmediate === 'function') ? setImmediate(evaluate, arr, cb, bTopLevel) : setTimeout(evaluate, 0, arr, cb, bTopLevel);
+		sync_depth++;
+		try {
+			return evaluateNode(arr, cb, bTopLevel);
+		}
+		finally {
+			sync_depth--;
+		}
+	}
+
+	function evaluateNode(arr, cb, bTopLevel) {
 		count++;
 		if (count % 100 === 0) // avoid extra long call stacks to prevent Maximum call stack size exceeded
 			return (typeof setImmediate === 'function') ? setImmediate(evaluate, arr, cb) : setTimeout(evaluate, 0, arr, cb);

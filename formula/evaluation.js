@@ -31,6 +31,8 @@ var decimalPi = new Decimal(Math.PI);
 var dec0 = new Decimal(0);
 var dec1 = new Decimal(1);
 
+let sync_depth = 0; // the number of evaluate() calls on the call stack now, over all formulas
+
 
 function wrappedObject(obj){
 	this.obj = obj;
@@ -141,7 +143,20 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 	var count = 0;
 	let count_returns = 0;
 
+	// count restarts in every formula, and formulas start from within each other's callbacks, so also limit the total depth of the stack
 	function evaluate(arr, cb, bTopLevel) {
+		if (sync_depth >= 100)
+			return setImmediate(evaluate, arr, cb, bTopLevel);
+		sync_depth++;
+		try {
+			return evaluateNode(arr, cb, bTopLevel);
+		}
+		finally {
+			sync_depth--;
+		}
+	}
+
+	function evaluateNode(arr, cb, bTopLevel) {
 		count++;
 		if (count % 100 === 0) // avoid extra long call stacks to prevent Maximum call stack size exceeded
 			return setImmediate(evaluate, arr, cb);
