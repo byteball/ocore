@@ -1219,6 +1219,8 @@ function handleJoint(ws, objJoint, bSaved, bPosted, callbacks){
 						setTimeout(rerequestLostJoints, 10 * 1000, true);
 					if (error === "possible AA" && bCatchingUp)
 						tryToAdvanceStabilityPointForCatchupAATrigger(objJoint);
+					if (error === "possible AA")
+						crashIfAAResponseDisagrees(objJoint).catch(e => setImmediate(() => { throw e; })); // outside of the promise
 				},
 				ifNeedHashTree: function(){
 					console.log('need hash tree for unit '+unit);
@@ -1353,6 +1355,46 @@ async function tryToAdvanceStabilityPointForCatchupAATrigger(objJoint){
 	console.log(`AA parent ${parent_unit} stable in free units ${arrFreeUnits.join(', ')}? ${bStable}`);
 	await conn.query("COMMIT");
 	conn.release();
+}
+
+// We rejected a unit as a "possible AA". If it is a part of the stable history (it is in the hash tree) and we have already executed
+// all the triggers it can respond to, then we should have created this unit ourselves but didn't: our AA responses differ from the network's.
+// Nothing built on this unit will ever be accepted by us, so stop now rather than silently stay behind
+async function crashIfAAResponseDisagrees(objJoint) {
+	const objUnit = objJoint.unit;
+	const unit = objUnit.unit;
+	const ball = objJoint.ball;
+	if (!ball || storage.assocHashTreeUnitsByBall[ball] !== unit)
+		return;
+	const aa_address = objUnit.authors[0].address;
+	const [aa_row] = await db.query("SELECT 1 FROM aa_addresses WHERE address=?", [aa_address]);
+	if (!aa_row)
+		return;
+	const parent_rows = await db.query("SELECT is_on_main_chain, main_chain_index, latest_included_mc_index FROM units WHERE unit IN(?)", [objUnit.parent_units]);
+	if (parent_rows.length !== objUnit.parent_units.length) // a parent is another AA response that we don't have, its own check fires first
+		return;
+	// limci of a response is the mci of its trigger
+	const limcis = parent_rows.map(row => row.is_on_main_chain ? row.main_chain_index : row.latest_included_mc_index);
+	if (limcis.some(limci => limci === null))
+		return;
+	const mci = Math.max(...limcis);
+	// the triggers are added in the same transaction that makes the mci stable and removed in the one that saves their responses
+	const [mc_row] = await db.query("SELECT is_stable FROM units WHERE is_on_main_chain=1 AND main_chain_index=?", [mci]);
+	if (!mc_row || !mc_row.is_stable)
+		return;
+	const [trigger_row] = await db.query("SELECT 1 FROM aa_triggers WHERE mci<=? LIMIT 1", [mci]);
+	if (trigger_row)
+		return;
+	const [known_row] = await db.query("SELECT 1 FROM units WHERE unit=?", [unit]);
+	if (known_row)
+		return;
+	const response_rows = await db.query(
+		`SELECT trigger_unit, bounced, response_unit, response
+		FROM aa_responses
+		WHERE mci=? AND aa_address=?`,
+		[mci, aa_address]
+	);
+	throw Error(`AA response mismatch: unit ${unit} by AA ${aa_address} is in the stable history and responds to a trigger at MCI ${mci} but we didn't create it. Our responses from this AA at this MCI: ${JSON.stringify(response_rows)}`);
 }
 
 // handle joint posted to me by a light client
