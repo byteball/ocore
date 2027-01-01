@@ -1363,6 +1363,8 @@ function handleTrigger(conn, batch, trigger, params, stateVars, arrDefinition, a
 						completeMessage(message);
 					}
 					catch (e) { // may error if there are empty objects or arrays inside
+						if (mci >= constants.pemCurvesFixMci && string_utils.rethrowIfStackOverflow(e))
+							return;
 						return cb("some hashes failed: " + e.toString());
 					}
 					return cb();
@@ -1395,6 +1397,8 @@ function handleTrigger(conn, batch, trigger, params, stateVars, arrDefinition, a
 								completeMessage(message);
 							}
 							catch (e) {
+								if (mci >= constants.pemCurvesFixMci && string_utils.rethrowIfStackOverflow(e))
+									return;
 								return cb("completeMessage failed: " + e.toString());
 							}
 						cb();
@@ -1452,6 +1456,8 @@ function handleTrigger(conn, batch, trigger, params, stateVars, arrDefinition, a
 							completeMessage(objBasePaymentMessage); // fixes payload_hash
 						}
 						catch (e) {
+							if (mci >= constants.pemCurvesFixMci && string_utils.rethrowIfStackOverflow(e))
+								return;
 							return bounce("base completeMessage failed: " + e.toString());
 						}
 						objUnit.payload_commission = objectLength.getTotalPayloadSize(objUnit);
@@ -1604,6 +1610,8 @@ function handleTrigger(conn, batch, trigger, params, stateVars, arrDefinition, a
 					var newSize = getValueSize(state.value);
 				}
 				catch (e) {
+					if (mci >= constants.pemCurvesFixMci && string_utils.rethrowIfStackOverflow(e))
+						return;
 					console.log("failed to get size of new value of state var " + var_name + ": ", e);
 					return cb("invalid new value of state var " + var_name);
 				}

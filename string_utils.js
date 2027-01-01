@@ -257,6 +257,15 @@ function getJsonSourceString(obj, bAllowEmpty) {
 }
 
 
+// Whether the stack overflows depends on the node, so an overflow must not become a result: if e is one, rethrows it outside of any try/catch to crash the process.
+// Returns true if rethrown, the caller must stop then and never call back
+function rethrowIfStackOverflow(e) {
+	if (!(e instanceof RangeError && e.message.includes('call stack'))) // no regexp here: compiling one can itself overflow
+		return false;
+	((typeof setImmediate === 'function') ? setImmediate : setTimeout)(() => { throw e; });
+	return true;
+}
+
 function isTooDeeplyNestedOrHasTooManyNodes(obj, depthLimit = 100, nodesLimit = 10000) {
 	let nodeCount = 0;
 
@@ -429,6 +438,7 @@ exports.decodeLexicographicToDouble = decodeLexicographicToDouble;
 exports.getJsonSourceString = getJsonSourceString;
 exports.isTooDeeplyNestedOrHasTooManyNodes = isTooDeeplyNestedOrHasTooManyNodes;
 exports.isTooBigObj = isTooBigObj;
+exports.rethrowIfStackOverflow = rethrowIfStackOverflow;
 exports.sortObject = sortObject;
 exports.replaceNegativeZero = replaceNegativeZero;
 exports.isObjectWellFormed = isObjectWellFormed;

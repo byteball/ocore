@@ -133,8 +133,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 		parser.results = parseFormula(formula, bPostPemCurvesFix);
 	}catch (e) {
 		// the new grammar's caps keep the parser far from the stack limit; an overflow means a cap is leaky and rejecting would make validity depend on the node
-		if (bPostPemCurvesFix && e instanceof RangeError && /call stack/i.test(e.message))
-			return setImmediate(() => { throw e; }); // outside of any try/catch, so that the process crashes
+		if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+			return;
 		console.log('exception from parser', e);
 		return callback('parse failed: '+e, null);
 	}
@@ -1359,6 +1359,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 									}
 								}
 								catch (e) {
+									if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+										return;
 									return setFatalError(e.toString(), { arr }, false, cb);
 								}
 								cb(true);
@@ -1409,6 +1411,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 									var json = string_utils.getJsonSourceString(res.obj, true);
 								}
 								catch (e) {
+									if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+										return;
 									return setFatalError("stringify failed: " + e, { arr }, false, cb);
 								}
 								if (json.length > constants.MAX_STATE_VAR_VALUE_LENGTH)
@@ -1876,6 +1880,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							res = merkle.verifyMerkleProof(element, objProof);
 						}
 						catch (e) {
+							if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+								return;
 							res = false;
 						}
 						cb(res);
@@ -1898,6 +1904,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								res = string_utils.getJsonSourceString(res.obj, true);
 							}
 							catch (e) {
+								if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+									return;
 								return setFatalError("stringify failed: " + e, { arr }, false, cb);
 							}
 					}
@@ -1934,6 +1942,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 							var chash160 = objectHash.getChash160(res.obj);
 						}
 						catch (e) {
+							if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+								return;
 							return setFatalError("chash160 failed: " + e, { arr }, false, cb);
 						}
 						return cb(chash160);
@@ -2012,6 +2022,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						var json = JSON.parse(res);
 					}
 					catch (e) {
+						if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+							return;
 						console.log('json_parse failed: ' + e.toString());
 						return cb(false);
 					}
@@ -2056,6 +2068,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 						var json = string_utils.getJsonSourceString(res, bAllowEmpty); // sorts keys unlike JSON.stringify()
 					}
 					catch (e) {
+						if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+							return;
 						return setFatalError("stringify failed: " + e, { arr }, false, cb);
 					}
 					if (json.length > constants.MAX_AA_STRING_LENGTH)
@@ -2126,6 +2140,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								var bMatches = new RegExp("^[" + sub + "]*$").test(str);
 							}
 							catch (e) {
+								if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+									return;
 								console.log("regexp failed:", e);
 								var bMatches = false;
 							}
@@ -2610,6 +2626,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 								str = str.substr(11, 8);
 						}
 						catch (e) {
+							if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+								return;
 							return setFatalError("invalid timestamp in timestamp_to_string: " + e, { arr }, false, cb);
 						}
 						cb(str);
@@ -3415,6 +3433,8 @@ exports.evaluate = function (opts, astTrace, xpath, callback) {
 			const errorData = { error: err, context: context || {}, trace: astTrace, xpath, trigger };
 			fatal_error = {formattedError: formatError(errorData)};		
 		} catch(formatErr) {
+			if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(formatErr))
+				return;
 			console.error('unhandled error, use old format', err, formatErr);
 			fatal_error = err;
 		}

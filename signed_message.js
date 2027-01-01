@@ -169,6 +169,8 @@ function validateSignedMessage(conn, objSignedMessage, address, at, handleResult
 					return handleResult("wrong definition: " + objectHash.getChash160(author.definition) + "!==" + author.address);
 			}
 			catch (e) {
+				if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+					return;
 				return handleResult("failed to calc address definition hash: " + e);
 			}
 		}
@@ -192,6 +194,8 @@ function validateSignedMessage(conn, objSignedMessage, address, at, handleResult
 		string_utils.getJsonSourceString(objSignedMessage);
 	}
 	catch (e) {
+		if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+			return;
 		return handleResult("invalid signed message: " + e);
 	}
 	var bNetworkAware = ("last_ball_unit" in objSignedMessage);
@@ -251,6 +255,8 @@ function validateSignedMessage(conn, objSignedMessage, address, at, handleResult
 				if (objectHash.getChash160(objAuthor.definition) !== objAuthor.address)
 					return handleResult("wrong definition: " + objectHash.getChash160(objAuthor.definition) + "!==" + objAuthor.address);
 			} catch (e) {
+				if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+					return;
 				return handleResult("failed to calc address definition hash: " + e);
 			}
 			// no last_ball_unit of its own; before the fix, always behave as before (-1) to keep old units re-evaluating the same way
@@ -279,6 +285,8 @@ function validateSignedMessage(conn, objSignedMessage, address, at, handleResult
 					};
 				}
 				catch (e) {
+					if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+						return;
 					return cb("failed to calc unit_hash_to_sign: " + e);
 				}
 				try {
@@ -296,6 +304,8 @@ function validateSignedMessage(conn, objSignedMessage, address, at, handleResult
 					);
 				}
 				catch (e) {
+					if (bPostPemCurvesFix && string_utils.rethrowIfStackOverflow(e))
+						return;
 					console.log("exception while validating signed message:", e);
 					return cb("exception while validating: " + e);
 				}
