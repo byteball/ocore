@@ -3,6 +3,7 @@
 var ecdsa = require('secp256k1');
 var ValidationUtils = require('./validation_utils.js');
 var crypto = require('crypto');
+const { isStackOverflow } = require('./string_utils.js');
 
 // Full AlgorithmIdentifier for secp256k1: OID ecPublicKey (06 07 ...) + OID secp256k1 (06 05 2b8104000a).
 // Checked at the correct structural position in the DER to avoid false matches against key material.
@@ -22,6 +23,8 @@ function verify(hash, b64_sig, b64_pub_key){
 		return ecdsa.ecdsaVerify(signature, hash, Buffer.from(b64_pub_key, "base64"));
 	}
 	catch(e){
+		if (isStackOverflow(e)) // depends on the node, must not become a result, let the caller decide
+			throw e;
 		console.log('signature verification exception: '+e.toString());
 		return false;
 	}
@@ -45,6 +48,8 @@ function verifyMessageWithPemPubKey(message, signature, pem_key, bPostPemCurvesF
 	try {
 		return verify.verify({key: pem_key}, signature, encoding);
 	} catch(e) {
+		if (isStackOverflow(e)) // depends on the node, must not become a result, let the caller decide
+			throw e;
 		console.log("exception when verifying with pem key: " + e);
 		return false;
 	}
@@ -67,6 +72,8 @@ function verifyMessageWithSecp256k1PemPubKey(message, signature, der) {
 		var hash = crypto.createHash('sha256').update(msgBuf).digest();
 		return ecdsa.ecdsaVerify(compactSig, hash, pubkey);
 	} catch(e) {
+		if (isStackOverflow(e)) // depends on the node, must not become a result, let the caller decide
+			throw e;
 		console.log('secp256k1 pem verify exception: ' + e);
 		return false;
 	}

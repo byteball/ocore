@@ -2,6 +2,7 @@
 "use strict";
 var crypto = require('crypto');
 var base32 = require('thirty-two');
+const { isStackOverflow } = require('./string_utils.js');
 
 var PI = "14159265358979323846264338327950288419716939937510";
 var zeroString = "00000000";
@@ -157,6 +158,8 @@ function isChashValid(encoded){
 		var chash = (encoded_len === 32) ? base32.decode(encoded) : Buffer.from(encoded, 'base64');
 	}
 	catch(e){
+		if (isStackOverflow(e)) // depends on the node, must not become a result, let the caller decide
+			throw e;
 		console.log(e);
 		return false;
 	}

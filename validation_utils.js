@@ -1,6 +1,7 @@
 /*jslint node: true */
 "use strict";
 var chash = require('./chash.js');
+const { isStackOverflow } = require('./string_utils.js');
 
 /**
  * True if there is at least one field in obj that is not in arrFields.
@@ -92,6 +93,8 @@ function isValidHexadecimal(hex, len){
 		return (typeof hex === "string" && (!len || hex.length === len) && hex === Buffer.from(hex, "hex").toString("hex"));
 	}
 	catch (e) {
+		if (isStackOverflow(e)) // depends on the node, must not become a result, let the caller decide
+			throw e;
 		return false;
 	}
 }

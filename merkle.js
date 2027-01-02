@@ -1,6 +1,7 @@
 /*jslint node: true */
 "use strict";
 var crypto = require('crypto');
+const { isStackOverflow } = require('./string_utils.js');
 
 function hash(str){
 	return crypto.createHash("sha256").update(str, "utf8").digest("base64");
@@ -116,6 +117,8 @@ function verifyMerkleProof(element, proof, bCanonicalOnly){
 		return (the_other_sibling === proof.root);
 	}
 	catch (e){
+		if (isStackOverflow(e)) // depends on the node, must not become a result, let the caller decide
+			throw e;
 		return false;
 	}
 }

@@ -12,6 +12,7 @@ var ecdsaSig = require('./signature.js');
 var merkle = require('./merkle.js');
 var ValidationUtils = require("./validation_utils.js");
 var objectHash = require("./object_hash.js");
+const string_utils = require("./string_utils.js");
 var formulaParser = require('./formula/index');
 var Decimal = require('decimal.js');
 var dataFeeds = require('./data_feeds.js');
@@ -1031,7 +1032,15 @@ function validateAuthentifiers(conn, address, this_asset, arrDefinition, objUnit
 				// the proof is an authentifier, it is not signed but is included in the unit hash.
 				// If the same proof could be written in several ways, anybody could make another valid unit with a different hash from a unit they see
 				const bCanonicalOnly = (objValidationState.last_ball_mci >= constants.pemCurvesFixMci || storage.getMinRetrievableMci() >= constants.pemCurvesFixMci);
-				if (!merkle.verifyMerkleProof(element, proof, bCanonicalOnly)){
+				let bValidProof = false;
+				try {
+					bValidProof = merkle.verifyMerkleProof(element, proof, bCanonicalOnly);
+				}
+				catch (e) {
+					if (bCanonicalOnly && string_utils.rethrowIfStackOverflow(e))
+						return;
+				}
+				if (!bValidProof){
 					fatal_error = "bad merkle proof at path "+path;
 					return cb2(false);
 				}
